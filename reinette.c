@@ -85,7 +85,10 @@ static SDL_AudioDeviceID veraAudio;
 
 static void vera_audio_open(void) {
 	SDL_AudioSpec want = { 48828, AUDIO_S16SYS, 2, 0, 1024, 0, 0, NULL, NULL };
-	veraAudio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+	SDL_AudioSpec have;
+	veraAudio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+	if (veraAudio && getenv("A2_FPS"))
+		fprintf(stderr, "a2emu: card audio %d Hz %d ch fmt %04X (asked 48828 Hz)\n", have.freq, have.channels, have.format);
 	if (veraAudio) { SDL_PauseAudioDevice(veraAudio, 0); ym_audio_on(); }
 }
 
@@ -178,11 +181,66 @@ static void sdl_title(void *wdo, const char *title) { SDL_SetWindowTitle((SDL_Wi
 //========================================================== PROGRAM ENTRY POINT
 
 #ifndef MAC_FRONTEND   /* POSIniX/Mac: SDL main() disabled; see reinette_mac.c */
-int main(int argc, char *argv[]) {
 
-	/* options before the disk images: --aux SIZE (IIe aux memory, overrides A2_AUX) */
-	const char *auxArg = NULL;
-	while (argc > 2 && !strcmp(argv[1], "--aux")) { auxArg = argv[2]; argv[2] = argv[0]; argv += 2; argc -= 2; }
+static void set_env(const char *name, const char *val) {
+#ifdef _WIN32
+	_putenv_s(name, val);
+#else
+	setenv(name, val, 1);
+#endif
+}
+
+static const char *on_off(const char *v) { return strcmp(v, "off") ? "1" : "0"; }
+
+/* each option sets the matching A2_* variable (so it overrides the environment);
+   anything else is a disk image */
+static int parse_options(int argc, char *argv[]) {
+	static const struct { const char *opt, *env; int arg; const char *help; } opts[] = {
+		{ "--model",         "A2_MODEL",         1, "ii+ (default) | iie | iiee" },
+		{ "--aux",           "A2_AUX",           1, "IIe aux memory: 0 | 64K | 512K | 1M | 4M | 8M | RAM2E" },
+		{ "--ram2e-nvm",     "A2_RAM2E_NVM",     1, "file for the RAM2E's saved settings" },
+		{ "--sdcard",        "A2_SDCARD",        1, "raw image in the VERA SD slot" },
+		{ "--wav",           "A2_WAV",           1, "record the card's stereo audio" },
+		{ "--ym",            "A2_YM",            2, "the optional YM2151 (default off)" },
+		{ "--vera-slot",     "A2_VERA_SLOT",     1, "VERA card slot 1-7 (default 4)" },
+		{ "--vera-irq",      "A2_VERA_IRQ",      2, "VERA IRQ -> /IRQ (default on)" },
+		{ "--vera-card",     "A2_VERA_CARD",     1, "a2vera (default) | rbl" },
+		{ "--vera-renderer", "A2_VERA_RENDERER", 1, "exact | fast | auto (default)" },
+		{ "--xmem",          "A2_XMEM",          1, "RAM card: KB[,slot] (slot default 5)" },
+		{ "--snesmax",       "A2_SNESMAX",       1, "SNES MAX card slot" },
+		{ "--warp",          "A2_WARP",          0, "start in warp" },
+		{ "--fps",           "A2_FPS",           0, "print the emulated clock and frame rate" },
+	};
+	int n = 1;
+	for (int i = 1; i < argc; i++) {
+		const char *a = argv[i];
+		if (!strcmp(a, "--no-speaker")) { set_env("A2_SPEAKER", "0"); continue; }
+		if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+			printf("usage: a2emu [options] [disk1] [disk2]\n");
+			for (size_t k = 0; k < sizeof opts / sizeof *opts; k++)
+				printf("  %-15s %-6s %s (%s)\n", opts[k].opt,
+				       opts[k].arg == 2 ? "on|off" : opts[k].arg ? "ARG" : "", opts[k].help, opts[k].env);
+			printf("  %-15s %-6s no speaker stream (A2_SPEAKER=0)\n", "--no-speaker", "");
+			exit(0);
+		}
+		size_t k;
+		for (k = 0; k < sizeof opts / sizeof *opts; k++)
+			if (!strcmp(a, opts[k].opt)) break;
+		if (k == sizeof opts / sizeof *opts) {
+			if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "a2emu: unknown option %s (--help lists them)\n", a); exit(2); }
+			argv[n++] = argv[i];
+			continue;
+		}
+		if (!opts[k].arg) { set_env(opts[k].env, "1"); continue; }
+		if (++i == argc) { fprintf(stderr, "a2emu: %s needs a value\n", a); exit(2); }
+		set_env(opts[k].env, opts[k].arg == 2 ? on_off(argv[i]) : argv[i]);
+	}
+	argv[n] = NULL;
+	return n;
+}
+
+int main(int argc, char *argv[]) {
+	argc = parse_options(argc, argv);
 
 
 	//========================================================= SDL INITIALIZATION
@@ -385,7 +443,7 @@ int main(int argc, char *argv[]) {
 			return 1;
 		}
 		if (!strcmp(model, "iiee")) g_cpu = 2;                                    // 65C02
-		if (!a2_set_aux(auxArg ? auxArg : getenv("A2_AUX"))) {                   // --aux / A2_AUX: 64K = 80-col card,
+		if (!a2_set_aux(getenv("A2_AUX"))) {                                     // --aux / A2_AUX: 64K = 80-col card,
 			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Fatal error",          //   512K..8M = RamWorks ($C073),
 				"aux memory (--aux / A2_AUX): use 0, 64K, 512K, 1M, 4M, 8M or RAM2E", NULL);   //   RAM2E = RAM2E II
 			return 1;
@@ -686,8 +744,8 @@ int main(int argc, char *argv[]) {
 				case SDLK_BACKQUOTE:    KBD = shift? 0xFE: 0xE0;   break;               // ` ~
 				case SDLK_LEFT:         KBD = 0x88;                break;               // BS
 				case SDLK_RIGHT:        KBD = 0x95;                break;               // NAK
-				case SDLK_UP:   if (g_iie) KBD = 0x8B;             break;               // IIe: up arrow (VT)
-				case SDLK_DOWN: if (g_iie) KBD = 0x8A;             break;               // IIe: down arrow (LF)
+				case SDLK_UP:           KBD = 0x8B;                break;               // up arrow (VT, ctrl-K on II+)
+				case SDLK_DOWN:         KBD = 0x8A;                break;               // down arrow (LF, ctrl-J on II+)
 				case SDLK_SPACE:        KBD = 0xA0;                break;
 				case SDLK_ESCAPE:       KBD = 0x9B;                break;               // ESC
 				case SDLK_RETURN:       KBD = 0x8D;                break;               // CR
@@ -993,11 +1051,17 @@ int main(int argc, char *argv[]) {
 			running = false;
 		}
 
-		if (getenv("A2_FPS")) {                             /* A2_FPS=1: print loops per second */
-			static uint64_t fps_t0 = 0; static int fps_n = 0;
+		if (getenv("A2_FPS")) {                             /* A2_FPS=1: emulated clock and VERA frame rate */
+			static uint64_t fps_t0 = 0; static unsigned fps_c0, fps_v0;
 			uint64_t t = SDL_GetPerformanceCounter();
-			if (!fps_t0) fps_t0 = t;
-			if (++fps_n, t - fps_t0 >= pf_hz) { fprintf(stderr, "a2emu: %d fps (%s), audio queue %d samples\n", fps_n, warp ? "warp" : "1.02 MHz", audio_queued()); fps_n = 0; fps_t0 = t; }
+			if (!fps_t0) { fps_t0 = t; fps_c0 = ticks; fps_v0 = (unsigned)vc_vsync_raised; }
+			if (t - fps_t0 >= pf_hz) {
+				double sec = (double)(t - fps_t0) / (double)pf_hz;
+				fprintf(stderr, "a2emu: %.3f MHz, %.2f VERA frames/s (%s), audio queue %d samples\n",
+				        (double)(ticks - fps_c0) / sec / 1e6, (double)((unsigned)vc_vsync_raised - fps_v0) / sec,
+				        warp ? "warp" : "real time", audio_queued());
+				fps_t0 = t; fps_c0 = ticks; fps_v0 = (unsigned)vc_vsync_raised;
+			}
 		}
 		if (!warp && !rv_shotat) {                          /* real-time pacing: the wall clock */
 			uint64_t now = SDL_GetPerformanceCounter();

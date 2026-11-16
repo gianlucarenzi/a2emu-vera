@@ -12,7 +12,8 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   `APPLE Computer and Peripheral Card Roms Collection.zip`).
   **The Apple ROMs are copyrighted by Apple: downloading them is not legal unless you actually own
   the original hardware.** If you do, dumping the chips of your own machine is the clean way to get them.
-- Run: `A2_MODEL=iie ./a2emu disk.po` (from this directory); `iiee` = enhanced IIe, `A2_AUX=64` adds the extended 80-column card.
+- Run: `./a2emu --model iie disk.po` (from this directory; or `A2_MODEL=iie`); `iiee` = enhanced IIe, `--aux 64K` adds the extended 80-column card.
+  Every option sets the `A2_*` variable of the same name and overrides it; `./a2emu --help` lists them.
   The window title shows the model (`Reinette ][+`, `Reinette //e`, `Reinette //e (enhanced)`) and the disks.
   Double-res video (IIe with aux memory only): with 80COL on and `$C05E` (AN3 off, DHIRES) the
   graphics modes become double hi-res (560 dots, 140 x 192 in 16 colours) and double lo-res (80 x 48);
@@ -21,7 +22,7 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   firmware enables its own 80-column code at $C3xx only if it finds aux memory; otherwise it leaves
   the (empty) external slot 3 mapped and `PR#3` hangs, as on a real IIe without an 80-column card.
   `a2run` takes `--aux 64` for the same.
-  Aux memory size: `./a2emu --aux SIZE disk.po` (overrides `A2_AUX`; `a2run --aux SIZE`), SIZE =
+  Aux memory size: `./a2emu --aux SIZE disk.po` (`A2_AUX`; `a2run --aux SIZE`), SIZE =
   `0`, `64K` (extended 80-column card), `512K`, `1M`, `4M`, `8M` or `RAM2E`.  512K-8M fit a RamWorks
   III-compatible card: a write to `$C071`/`$C073`/`$C075`/`$C077` selects the 64 KB aux bank, reset
   selects bank 0, the 80-column screen always shows bank 0.
@@ -56,7 +57,7 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
 - SD card: `A2_SDCARD=sd.img` (or `a2run --sdcard sd.img`) puts a raw image of 512-byte sectors (at least 512 KB) on the VERA's SPI port as an SDHC card in SPI mode (CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD13/23/41/51; written through).  The SPI follows VERA 48.0.1's `spictrl.v` clock by clock: a byte takes 16 VERA clocks, 512 with SLOW.
 - No-Slot Clock (IIe): a Dallas DS1216E SmartWatch under the CD ROM, read through the internal ROM at `$C100-$CFFF` (the usual driver: `STA $C00A`, `LDA $C304`, the 64-bit recognition pattern with `LDA $C300`/`$C301`, then 64 reads of `$C304` on D0; libvera's `plat_rtc`).  Its time never goes back: it starts from the date saved by the last run (`A2_NSC_FILE`, default `~/.config/a2emu-vera/nsc-clock.txt`, a line `YYYY-MM-DD HH:MM:SS`; 1980-01-01 00:00:00 without one), runs with the emulated CPU (a second every 1,020,484 cycles), is saved when the emulator exits, and a program setting it moves it forward only.  `A2_NSC=0`: no clock.
 - VERA timing: the VERA catches up to the CPU before every register access and after every instruction (where its IRQ is sampled, as on the 6502); its audio makes a sample every 512 VERA clocks, so the PCM FIFO and AFLOW follow CPU time.  Writes to the composer/layer registers and, unless `A2_VERA_MIDLINE=0`, to VRAM/palette/sprites draw the line up to the beam first: raster effects land on the pixel (x16emu does the VRAM part only with `-midline-effects`).
-- Env: `A2_WAV=out.wav` records the stereo card audio, `A2_SPEAKER=0` drops the speaker stream, `A2_FPS=1` prints the frame rate.
+- `--wav out.wav` (`A2_WAV`) records the stereo card audio, `--no-speaker` (`A2_SPEAKER=0`) drops the speaker stream, `--fps` (`A2_FPS=1`) prints the emulated clock and the VERA frame rate; `a2run --psgvlog FILE` logs the PSG registers at each VSYNC, before its IRQ.
 - `make install` also installs `a2fs` and the SDK (`a2fs sdk` prints where), for cc65 programs
   booted straight from a Disk II floppy, no DOS:
   - `a2fs mkimage prog.dsk prog.bin [NAME=FILE ...]`: bootable image (`sdk/boot.s` loads the
