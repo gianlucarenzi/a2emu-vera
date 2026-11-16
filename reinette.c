@@ -57,14 +57,18 @@ static void sdl_playSound(void) {
 #ifndef MAC_FRONTEND   /* POSIniX/Mac: speaker audio deferred -- avoids pulling
                         * 64-bit float libgcc helpers into the text-mode port */
 	static unsigned int lastTick = 0;
+	static double frac = 0;                                                       // the part of a sample carried over
 	static bool SPKR = false;                                                     // $C030 Speaker toggle
 
 	if (!muted) {
 		SPKR = !SPKR;                                                               // toggle speaker state
-		Uint32 length = (int)((double)(ticks - lastTick) / 10.65625f);              // 1023000Hz / 96000Hz = 10.65625
+		double len = (ticks - lastTick) * (96000.0 / 1020484.0) + frac;             // samples at 96 kHz since the last toggle
 		lastTick = ticks;
-		if (length > audioBufferSize) length = audioBufferSize;
-		SDL_QueueAudio(audioDevice, audioBuffer[SPKR], length | 1);                 // | 1 TO HEAR HIGH FREQ SOUNDS
+		if (len > audioBufferSize) { frac = 0; return; }                            // long gap: queue nothing (no DC step)
+		Uint32 length = (Uint32)len;
+		frac = len - length;
+		if (SDL_GetQueuedAudioSize(audioDevice) < 96000 / 10)                      // at most 100 ms queued
+			SDL_QueueAudio(audioDevice, audioBuffer[SPKR], length);
 	}
 #endif
 }
@@ -117,7 +121,7 @@ static void wav_close(void) {
 #define AUDIO_TARGET 3000u
 
 static void vera_audio_out(int16_t *buf, int n) {
-	ym_mix(buf, n, 48828);                                    /* + the YM2151 (E14) */
+	ym_mix(buf, n, 48828.125);                                /* + the YM2151 (E14); 25 MHz / 512 exactly */
 	if (wav_out && !muted) {                                   /* A2_WAV (little-endian host) */
 		fwrite(buf, 4, (size_t)n, wav_out);
 		wav_n += (uint32_t)n;

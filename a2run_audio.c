@@ -73,7 +73,7 @@ void a2audio_frame(long frame) {
 		static int16_t buf[2 * 1024];
 		int n;
 		while ((n = vc_audio_take(buf, 1024)) > 0) {   /* what VERA time has produced */
-			ym_mix(buf, n, WAV_RATE);                    /* + the YM2151 (E14), to this cycle */
+			ym_mix(buf, n, 48828.125);                   /* + the YM2151 (E14), to this cycle (25 MHz / 512) */
 			uint8_t out[4 * 1024];
 			for (int i = 0; i < 2 * n; i++) le16(out + 2 * i, (uint16_t)buf[i]);
 			fwrite(out, 1, 4 * (size_t)n, wav_f);

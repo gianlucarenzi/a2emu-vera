@@ -333,9 +333,10 @@ static void audio_render_samples(int16_t *buf, int num_samples)
         pcm_l = (pcm_l * vol) >> 6;
         pcm_r = (pcm_r * vol) >> 6;
 
-        /* Mix PSG + PCM */
-        buf[i * 2 + 0] = psg_buf[0] + pcm_l;
-        buf[i * 2 + 1] = psg_buf[1] + pcm_r;
+        /* Mix PSG + PCM, clamped (the sum would wrap around in int16) */
+        int l = psg_buf[0] + pcm_l, r = psg_buf[1] + pcm_r;
+        buf[i * 2 + 0] = (int16_t)(l < -32768 ? -32768 : l > 32767 ? 32767 : l);
+        buf[i * 2 + 1] = (int16_t)(r < -32768 ? -32768 : r > 32767 ? 32767 : r);
     }
 }
 
