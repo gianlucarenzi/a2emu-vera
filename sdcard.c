@@ -12,9 +12,17 @@
  * response token ($05 accepted, $0D on a read-only image) and then a few busy
  * bytes ($00); CMD25 takes $FC blocks until the $FD stop token.
  */
+#define _FILE_OFFSET_BITS 64           /* images over 2 GB, also where long is 32 bits */
 #include <stdio.h>
 #include <string.h>
+#include <sys/types.h>
 #include "sdcard.h"
+
+#ifdef _MSC_VER
+#define fseeko _fseeki64
+#define ftello _ftelli64
+typedef __int64 off_t;
+#endif
 
 #define BUSY_BYTES 8                   /* $00s after a block write / CMD12 */
 
@@ -88,7 +96,7 @@ static void push_block(const uint8_t *data, int n)
 
 static int read_lba(uint32_t lba, uint8_t *buf)
 {
-    if (lba >= nblocks || fseek(img, (long)lba * 512, SEEK_SET)) return 0;
+    if (lba >= nblocks || fseeko(img, (off_t)lba * 512, SEEK_SET)) return 0;
     return fread(buf, 1, 512, img) == 512;
 }
 
@@ -181,7 +189,7 @@ static void command(void)
 static void write_block(void)
 {
     uint8_t token = 0x05;                                              /* data accepted */
-    if (readonly || wlba >= nblocks || fseek(img, (long)wlba * 512, SEEK_SET)
+    if (readonly || wlba >= nblocks || fseeko(img, (off_t)wlba * 512, SEEK_SET)
         || fwrite(wbuf, 1, 512, img) != 512) {
         token = 0x0D;                                                  /* write error */
     } else {
@@ -249,7 +257,7 @@ void sdcard_select(int sel)
 
 int sdcard_attach(const char *path)
 {
-    long size;
+    off_t size;
 
     sdcard_detach();
     readonly = 0;
@@ -257,7 +265,7 @@ int sdcard_attach(const char *path)
         if (!(img = fopen(path, "rb"))) return 0;
         readonly = 1;
     }
-    if (fseek(img, 0, SEEK_END) || (size = ftell(img)) < 512 * 1024) {
+    if (fseeko(img, 0, SEEK_END) || (size = ftello(img)) < 512 * 1024) {
         fclose(img);
         img = NULL;
         return 0;                       /* too small for an SDHC CSD */
