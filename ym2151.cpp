@@ -13,7 +13,7 @@ extern "C" unsigned int ticks;             /* puce6502.c: the CPU cycle counter 
 #define RING    16384                      /* samples, ~0.3 s */
 #define LAG     4                          /* samples kept ahead of the reader */
 
-int           g_ym_enabled = 0;            /* optional on the A2VERA: off unless A2_YM=1 / --ym on */
+int           g_ym_enabled = 1;
 unsigned long g_ym_writes, g_ym_busy_writes;
 
 namespace {

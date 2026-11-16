@@ -151,7 +151,8 @@ void vera_bus_init(void)
           else fprintf(stderr, "a2emu: unknown A2_VERA_RENDERER=%s (exact, fast, auto)\n", e); } }
     { const char *e = getenv("A2_SDCARD");                                       // SD card on the VERA's SPI
       if (e && *e && !sdcard_attach(e)) fprintf(stderr, "a2emu: cannot use SD card image %s\n", e); }
-    { const char *e = getenv("A2_YM"); ym_init(e ? atoi(e) : 0); }               // E14: optional chip, default absent
+    { const char *e = getenv("A2_YM");                                           // E14: the A2VERA's YM2151,
+      ym_init(e ? atoi(e) : g_vera_card != VERA_CARD_RBL); }                     //   the RBL-A2 has none
     if (g_vera.framebuffer == NULL) {
         g_vera.framebuffer = calloc((size_t)VC_SCREEN_W * VC_SCREEN_H, sizeof(uint32_t));
     }

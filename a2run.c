@@ -56,8 +56,8 @@
  *     --psglog FILE         the PSG registers after every frame that changed them
  *     --psgvlog FILE        the same, sampled at each VSYNC before its IRQ runs (the
  *                           state after the previous IRQ's work; a2run_audio.c)
- *     --ym on|off           the A2VERA's optional YM2151 at VERA base + $20 (E14; default
- *                           off = not fitted, env A2_YM=1); its audio is in the --wav mix
+ *     --ym on|off           the A2VERA's YM2151 at VERA base + $20 (E14; default on, env A2_YM;
+ *                           off with --vera-card rbl, which has none); its audio is in the --wav mix
  *     --ymlog FILE          every YM2151 data write: "<frame> <reg> <val>" (hex)
  *     --pctrace N           print the last N program counters (one per ~32-cycle step) at exit
  *     --stop-pc ADDR        stop as soon as a step ends at ADDR (exit 125; with --pctrace)
@@ -314,6 +314,7 @@ int main(int argc, char **argv) {
 		vc_set_renderer(m);
 	}
 	if (vera_card && !vera_card_set(vera_card)) { fprintf(stderr, "a2run: --vera-card a2vera|rbl\n"); return 2; }
+	if (vera_card && ym_opt < 0 && !getenv("A2_YM")) ym_init(g_vera_card != VERA_CARD_RBL);   /* the RBL-A2 has no YM2151 */
 	if ((rbl_img || rbl_dump) && g_vera_card != VERA_CARD_RBL) { fprintf(stderr, "a2run: --rbl-image/--rbl-dump need --vera-card rbl\n"); return 2; }
 	if (rbl_img) {
 		FILE *f = fopen(rbl_img, "rb");

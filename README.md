@@ -84,8 +84,8 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
 - `examples/hello` (`make run`) and `examples/fstest` (`make test`: reads two files, writes a
   third and reads it back, then checks it from the host) use the SDK from this tree.
 - The header of `a2run.c` lists the headless options (`--model`, `--aux`, `--hd`, `--frames`, `--keys`,
-  `--input`, `--wav`, `--ymlog`, `--ym on`, ...).
-- The VERA's PSG (and PCM) is always there; the A2VERA's YM2151 at VERA base + $20 is optional and absent by default: `A2_YM=1` (or `a2run --ym on`) fits it.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
+  `--input`, `--wav`, `--ymlog`, `--ym off`, ...).
+- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
 
 ## Changes from upstream
 
