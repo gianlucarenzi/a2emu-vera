@@ -56,7 +56,7 @@
  *     --psglog FILE         the PSG registers after every frame that changed them
  *     --psgvlog FILE        the same, sampled at each VSYNC before its IRQ runs (the
  *                           state after the previous IRQ's work; a2run_audio.c)
- *     --ym on|off           the A2VERA's YM2151 at VERA base + $20 (E14; default on, env A2_YM;
+ *     --ym on|off           the A2VERA's YM2151 at /DEVICE SELECT $C0n0/$C0n1 (E14; default on, env A2_YM;
  *                           off with --vera-card rbl, which has none); its audio is in the --wav mix
  *     --ymlog FILE          every YM2151 data write: "<frame> <reg> <val>" (hex)
  *     --pctrace N           print the last N program counters (one per ~32-cycle step) at exit
