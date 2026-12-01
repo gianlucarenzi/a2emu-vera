@@ -201,7 +201,7 @@ static int parse_options(int argc, char *argv[]) {
 		{ "--ram2e-nvm",     "A2_RAM2E_NVM",     1, "file for the RAM2E's saved settings" },
 		{ "--sdcard",        "A2_SDCARD",        1, "raw image in the VERA SD slot" },
 		{ "--wav",           "A2_WAV",           1, "record the card's stereo audio" },
-		{ "--ym",            "A2_YM",            2, "the YM2151 at VERA base + $20 (default on; off on the RBL-A2)" },
+		{ "--ym",            "A2_YM",            2, "the YM2151 at /DEVICE SELECT $C0n0/$C0n1 (default on; off on the RBL-A2)" },
 		{ "--vera-slot",     "A2_VERA_SLOT",     1, "VERA card slot 1-7 (default 4)" },
 		{ "--vera-irq",      "A2_VERA_IRQ",      2, "VERA IRQ -> /IRQ (default on)" },
 		{ "--vera-card",     "A2_VERA_CARD",     1, "a2vera (default) | rbl" },
@@ -263,6 +263,18 @@ int main(int argc, char *argv[]) {
 	SDL_Renderer *rdr = SDL_CreateRenderer(wdo, -1, SDL_RENDERER_ACCELERATED);   /* paced by the wall clock below, not vsync */
 	SDL_SetRenderDrawBlendMode(rdr, SDL_BLENDMODE_NONE);                          // SDL_BLENDMODE_BLEND);
 	SDL_EventState(SDL_DROPFILE, SDL_ENABLE);                                     // ask SDL2 to read dropfile events
+	SDL_RenderSetScale(rdr, zoom, zoom);
+	/* The Apple II video below uses diff caches (redraw only what changed),
+	   which assumes the drawn pixels survive to the next frame. An accelerated
+	   backbuffer is invalidated by SDL_RenderPresent (direct3d11 clears it), so
+	   on Windows the screen flickered black except the few redrawn cells. Keep
+	   the frame in a persistent render-target texture and blit it every frame. */
+	SDL_Texture *appleTex = SDL_CreateTexture(rdr, SDL_PIXELFORMAT_ARGB8888,
+	                                          SDL_TEXTUREACCESS_TARGET, 280 * zoom, 192 * zoom);
+	SDL_SetRenderTarget(rdr, appleTex);
+	SDL_SetRenderDrawColor(rdr, 0, 0, 0, SDL_ALPHA_OPAQUE);
+	SDL_RenderClear(rdr);
+	SDL_SetRenderTarget(rdr, NULL);
 	SDL_RenderSetScale(rdr, zoom, zoom);
 	SDL_Surface *sshot;                                                           // used later for the screenshots
 
@@ -791,6 +803,8 @@ int main(int argc, char *argv[]) {
 
 		//============================================================= VIDEO OUTPUT
 
+		SDL_SetRenderTarget(rdr, appleTex);                                         // draw into the persistent frame
+		SDL_RenderSetScale(rdr, zoom, zoom);                                       // SDL resets the scale on a target change
 		bool showPage2 = PAGE2 && !S80STORE;                                        // IIe 80STORE: PAGE2 selects aux, not the page
 		const uint8_t *auxRam = a2_aux_ram();
 		bool dbl = !TEXT && DHIRES && S80COL && auxRam;                             // IIe double-res: needs the aux card
@@ -1021,6 +1035,12 @@ int main(int argc, char *argv[]) {
 
 		if (++flashCycle == 30)                                                     // increase cursor flash cycle
 			flashCycle = 0;                                                           // reset to zero every half second
+		/* blit the persistent Apple frame into the (non-persistent) window buffer */
+		SDL_SetRenderTarget(rdr, NULL);
+		SDL_RenderSetScale(rdr, 1.0f, 1.0f);
+		SDL_RenderClear(rdr);
+		SDL_RenderCopy(rdr, appleTex, NULL, NULL);
+		SDL_RenderSetScale(rdr, zoom, zoom);
 		SDL_RenderPresent(rdr);                                                     // swap buffers
 
 		/* --- composite VERA's current VRAM+palette and show it --- */
@@ -1048,6 +1068,7 @@ int main(int argc, char *argv[]) {
 			SDL_Surface *sv = SDL_CreateRGBSurfaceWithFormat(0, 640, 480, 32, SDL_PIXELFORMAT_ARGB8888);
 			SDL_RenderReadPixels(vrdr, NULL, SDL_PIXELFORMAT_ARGB8888, sv->pixels, sv->pitch);
 			SDL_SaveBMP(sv, "/tmp/rv_vera.bmp"); SDL_FreeSurface(sv);
+
 			running = false;
 		}
 

@@ -47,6 +47,21 @@ static inline int rbl_on(void);                 /* VERA Module RBL-A2, see its s
 #include <time.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#include <direct.h>
+/* MinGW/MSVC do not provide the POSIX names used by the No-Slot Clock. */
+static inline struct tm *a2_gmtime_r(const time_t *t, struct tm *out) {
+	struct tm *tmp = gmtime(t);
+	if (!tmp) return NULL;
+	*out = *tmp;
+	return out;
+}
+static inline time_t a2_timegm(struct tm *tm) { return _mkgmtime(tm); }
+#define gmtime_r a2_gmtime_r
+#define timegm   a2_timegm
+#define mkdir(path, mode) _mkdir(path)
+#endif
+
 /* VERA (a2_vera card) mapped in a peripheral slot's I/O window.
    The misterblack1/a2_vera card lives at $Cn00-$Cn1F (slot n); we place it in
    slot 4 = $C400 (the demos are slot-agnostic and auto-detect it there). */
@@ -1486,6 +1501,15 @@ static uint8_t readMemSlow_impl(uint16_t address) {
 	if (address < RAMSIZE)
 		return g_memslow ? *iie_bank(address, 0) : ram[address];                    // RAM (IIe banks)
 
+	if (g_vera_enabled && (address & 0xFFE0) == g_vera_base) {
+		speedlog_note(1, g_cyareg, ticks);                                           // : speed at this access
+		vera_sync();                                                                 // the VERA as of this cycle
+		return vc_read(&g_vera, address & 0x1F);                                     // VERA card ($C400-$C41F)
+	}
+	if (g_vera_enabled && g_ym_enabled &&
+	    (address & 0xFFFE) == 0xC080 + ((g_vera_base >> 4) & 0x70))
+		return ym_read(address & 1);                                                 // A2VERA YM2151 at /DEVICE SELECT ($C0n0/$C0n1, E14)
+
 	if (g_iie && address >= 0xC100 && address < 0xD000 &&                        // IIe internal ROM
 	    (address >= 0xC800 || INTCXROM || ((address & 0xFF00) == 0xC300 && !SLOTC3ROM)))
 		return nsc_access(address, iiecx[address - 0xC000]);                       // + the No-Slot Clock
@@ -1509,14 +1533,6 @@ static uint8_t readMemSlow_impl(uint16_t address) {
 	if (rbl_rom_at(address))
 		return slinky_rom[address & 0xFF];                                          // RBL-A2 slot ROM
 
-	if (g_vera_enabled && (address & 0xFFE0) == g_vera_base) {
-		speedlog_note(1, g_cyareg, ticks);                                           // : speed at this access
-		vera_sync();                                                                 // the VERA as of this cycle
-		return vc_read(&g_vera, address & 0x1F);                                     // VERA card ($C400-$C41F)
-	}
-	if (g_vera_enabled && g_ym_enabled && (address & 0xFFFE) == g_vera_base + 0x20)
-		return ym_read(address & 1);                                                 // A2VERA YM2151 ($Cn20-$Cn21, E14)
-
 	if ((address & 0xF000) == 0xC000)
 		return softSwitches(address, 0, false);                                     // Soft Switches
 
@@ -1537,6 +1553,17 @@ void writeMemSlow(uint16_t address, uint8_t value) {
 		fetchMem[address] = value;
 		return;
 	}
+	if (g_vera_enabled && (address & 0xFFE0) == g_vera_base) {
+		speedlog_note(1, g_cyareg, ticks);                                           // : speed at this access
+		vera_sync();                                                                 // the VERA as of this cycle
+		vc_write(&g_vera, address & 0x1F, value);                                    // VERA card ($C400-$C41F)
+		return;
+	}
+	if (g_vera_enabled && g_ym_enabled &&
+	    (address & 0xFFFE) == 0xC080 + ((g_vera_base >> 4) & 0x70)) {
+		ym_write(address & 1, value);                                                // A2VERA YM2151 at /DEVICE SELECT ($C0n0/$C0n1, E14)
+		return;
+	}
 	if (g_iie && INTCXROM && address >= 0xC100 && address < 0xC800) return;      // slot I/O-select inhibited
 
 	if (LCWR && (address >= ROMSTART)) {
@@ -1553,16 +1580,6 @@ void writeMemSlow(uint16_t address, uint8_t value) {
 	}
 
 	if (rbl_rom_at(address)) return;                                             // RBL-A2 slot ROM: ignored
-	if (g_vera_enabled && (address & 0xFFE0) == g_vera_base) {
-		speedlog_note(1, g_cyareg, ticks);                                           // : speed at this access
-		vera_sync();                                                                 // the VERA as of this cycle
-		vc_write(&g_vera, address & 0x1F, value);                                    // VERA card ($C400-$C41F)
-		return;
-	}
-	if (g_vera_enabled && g_ym_enabled && (address & 0xFFFE) == g_vera_base + 0x20) {
-		ym_write(address & 1, value);                                                // A2VERA YM2151 ($Cn20-$Cn21, E14)
-		return;
-	}
 
 	if ((address & 0xF000) == 0xC000) {
 		softSwitches(address, value, true);                                         // Soft Switches
