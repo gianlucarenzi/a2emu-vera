@@ -44,6 +44,7 @@
 #include "puce6502.h"
 #include "veracore.h"
 #include "a2core.h"
+#include "mousecard.h"
 #include "ym2151.h"
 
 
@@ -229,6 +230,7 @@ static int parse_options(int argc, char *argv[]) {
 		{ "--vera-renderer", "A2_VERA_RENDERER", 1, "exact | fast | auto (default)" },
 		{ "--xmem",          "A2_XMEM",          1, "RAM card: KB[,slot] (slot default 5)" },
 		{ "--snesmax",       "A2_SNESMAX",       1, "SNES MAX card slot" },
+		{ "--mouse",         "A2_MOUSE",         1, "AppleMouse II card slot 1-7 (a click in the VERA window captures the pointer, Alt+M gives it back)" },
 		{ "--warp",          "A2_WARP",          0, "start in warp" },
 		{ "--fps",           "A2_FPS",           0, "print the emulated clock and frame rate" },
 	};
@@ -298,7 +300,9 @@ int main(int argc, char *argv[]) {
 	a2_speaker_hook = sdl_playSound;                                              // frontend hooks into a2core
 	a2_title_hook   = sdl_title;
 	vera_bus_init();                                                              // g_vera up, responds at $C400-$C41F
-	SDL_Window   *vwdo = SDL_CreateWindow(vc_is_vebra() ? "VEBRA [A2]" : "VERA [A2]", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_SHOWN);
+	const char   *vera_title = vc_is_vebra() ? "VEBRA [A2]" : "VERA [A2]";
+	bool          mouse_grab = false;                                             // the pointer is captured in the VERA window (AppleMouse card)
+	SDL_Window   *vwdo = SDL_CreateWindow(vera_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_SHOWN);
 	/* the GPU scales and shows it; the software renderer only if there is none */
 	SDL_Renderer *vrdr = SDL_CreateRenderer(vwdo, -1, SDL_RENDERER_ACCELERATED);
 	if (!vrdr) vrdr = SDL_CreateRenderer(vwdo, -1, SDL_RENDERER_SOFTWARE);
@@ -506,6 +510,8 @@ int main(int argc, char *argv[]) {
 	}
 	if (argc > 2) insertFloppy(wdo, argv[2], 1);                                  // second floppy -> drive 2
 
+	if (mouse_slot_check("a2emu")) return 2;                                      // the AppleMouse card in the VERA's slot, or another card's
+
 	// reset the machine (IIe: soft switches + LC to ROM)
 	a2_reset();
 
@@ -566,6 +572,39 @@ int main(int argc, char *argv[]) {
 			PB0 = alt   ? 0xFF : 0x00;                                                // update push button 0
 			PB1 = ctrl  ? 0xFF : 0x00;                                                // update push button 1
 			PB2 = shift ? 0xFF : 0x00;                                                // update push button 2
+
+			if (g_mouse_slot) {                                                       // AppleMouse II card (mousecard.c)
+				Uint32 vwid = SDL_GetWindowID(vwdo);
+				if (mouse_grab && event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_m && alt) {
+					mouse_grab = false;                                                   // Alt+M: the pointer back to the desktop
+					SDL_SetRelativeMouseMode(SDL_FALSE);
+					SDL_SetWindowTitle(vwdo, vera_title);
+					continue;
+				}
+				if (mouse_grab && event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+					mouse_grab = false;
+					SDL_SetRelativeMouseMode(SDL_FALSE);
+					SDL_SetWindowTitle(vwdo, vera_title);
+					mouse_button(0);
+				}
+				if (event.type == SDL_MOUSEMOTION) {
+					if (mouse_grab) mouse_move_rel(event.motion.xrel, event.motion.yrel);   // captured: relative, 1 count per host pixel
+					else if (event.motion.windowID != vwid) {                               // over the Apple window: the card follows the pointer
+						int ww, wh; SDL_GetWindowSize(wdo, &ww, &wh);
+						mouse_move_abs(event.motion.x, event.motion.y, ww, wh);
+					}
+					continue;
+				}
+				if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) && event.button.button == SDL_BUTTON_LEFT) {
+					int dn = event.type == SDL_MOUSEBUTTONDOWN;
+					if (!mouse_grab && dn && event.button.windowID == vwid && mouse_on()) {   // the first click in the VERA window captures the pointer
+						mouse_grab = true;
+						SDL_SetRelativeMouseMode(SDL_TRUE);
+						{ char t[96]; snprintf(t, sizeof t, "%s - mouse captured, Alt+M gives it back", vera_title); SDL_SetWindowTitle(vwdo, t); }
+					} else if (mouse_grab || event.button.windowID != vwid) mouse_button(dn);
+					continue;
+				}
+			}
 
 			if (event.type == SDL_QUIT) running = false;                              // WM sent TERM signal
 			if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)

@@ -38,6 +38,7 @@
 #include "puce6502.h"
 #include "veracore.h"
 #include "a2core.h"
+#include "mousecard.h"                    /* the AppleMouse II card (--mouse) */
 #include "rbla2/a2_slinky.h"                 /* VERA Module RBL-A2: copies of its firmware */
 #include "rbla2/prodos_format.h"
 #include "rbla2/slinky_rom.h"
@@ -101,6 +102,7 @@ void cpu_vera_step(void) {
 	do {
 		puce6502Exec(1);
 		if (vera_sync() && g_vera_irq) puce6502IRQ();
+		if (g_mouse_slot) { mouse_tick(ticks); if (mouse_irq()) puce6502IRQ(); }   /* the AppleMouse card's /IRQ */
 	} while (!cvs_step1 && ticks - start < 32);
 }
 
@@ -128,6 +130,8 @@ void vera_bus_init(void)
         g_snesmax_bits = sb ? (uint16_t)strtoul(sb, NULL, 16) : 0xFFFF;
         const char *s2 = getenv("A2_SNESMAX_P2");
         g_snesmax_p2 = s2 ? (uint16_t)strtoul(s2, NULL, 16) : 0xFFFF;
+        const char *ms = getenv("A2_MOUSE");              /* the AppleMouse II card: slot 1-7 (here, not in a constructor: a2emu's options set the variables in main) */
+        if (ms && atoi(ms) && !mouse_init(atoi(ms))) fprintf(stderr, "a2emu: bad A2_MOUSE slot %s\n", ms);
         const char *sl = getenv("A2_SPEEDLOG");
         if (sl) g_speedlog = fopen(sl, "wb"); }
       e = getenv("A2_GS_MHZ");
@@ -405,6 +409,7 @@ void fetchSyncCx(void) {                        /* $C000-$CFFF: slot / internal 
 	JIT_INVALIDATE();
 	memset(fetchMem + 0xC000, 0xFF, 0x1000);
 	if (rbl_on()) memcpy(fetchMem + g_vera_base, slinky_rom, 256);       /* RBL-A2 (the Disk II / hard disk win) */
+	if (g_mouse_slot) memcpy(fetchMem + 0xC000 + g_mouse_slot * 0x100, g_mouse_rom, 256);   /* AppleMouse II */
 	memcpy(fetchMem + SL6START, sl6, SL6SIZE);
 	if (g_hd_present) memcpy(fetchMem + SL7START, sl7, sizeof sl7);
 	if (g_iie) {
@@ -538,6 +543,42 @@ void vera_slot_check(void) {
 	if (g_vera_card == VERA_CARD_RBL && g_xmem_slot && 0xC000 + g_xmem_slot * 0x100 == g_vera_base)
 		fprintf(stderr, "a2emu: warning: the RBL-A2 holds its own RAM disk in slot %d, --xmem there is unreachable\n",
 		        g_xmem_slot);
+}
+
+/* main RAM as the cards' firmware sees it: the screen holes are in the main bank, which the IIe's RAMRD / RAMWRT / 80STORE do
+ * not move for the firmware's own routines (the caller selects it; the emulated card writes it directly). */
+uint8_t a2_main_peek(uint16_t a) { return a < RAMSIZE ? ram[a] : 0xFF; }
+void a2_main_poke(uint16_t a, uint8_t v) {
+	if (a >= RAMSIZE) return;
+	ram[a] = v;
+	if (!g_iie || !g_memslow || iie_bank(a, 0) == &ram[a]) { fetchMem[a] = v; JIT_PAGE_CHECK(a); }
+}
+
+/* The AppleMouse card never shares a slot with another card, the VERA or the VEBRA above all: two cards in one slot answer
+ * the same $Cn00-$CnFF and $C0n0-$C0nF and neither works.  slot_owner(): which card the slot is, NULL when it is free. */
+static const char *slot_owner(int s, int for_mouse) {
+	if (g_vera_enabled && 0xC000 + s * 0x100 == g_vera_base) return vc_is_vebra() ? "the VEBRA" : "the VERA card";
+	if (s == 6) return "the Disk II";
+	if (s == 7 && g_hd_present) return "the hard disk";
+	if (s == g_xmem_slot) return "the RAM card (--xmem)";
+	if (s == g_snesmax_slot) return "the SNES MAX card";
+	if (s == g_dbg_slot) return "the debug card";
+	if (s == 3 && g_iie && for_mouse) return "the 80-column firmware of the IIe";
+	return NULL;
+}
+/* Called once everything is set up; 1 = a conflict (told on stderr, with a free slot to use), and the frontends stop. */
+int mouse_slot_check(const char *prog) {
+	int s = g_mouse_slot;
+	if (!s) return 0;
+	const char *with = slot_owner(s, 1);
+	if (!with) return 0;
+	static const int try_[] = { 2, 1, 4, 5, 7, 6, 3 };
+	int free_ = 0;
+	for (unsigned i = 0; i < sizeof try_ / sizeof *try_ && !free_; i++)
+		if (!slot_owner(try_[i], 1) && try_[i] != 6) free_ = try_[i];
+	if (free_) fprintf(stderr, "%s: the AppleMouse card cannot be in slot %d: that slot is taken by %s.  Slot %d is free (--mouse %d)\n", prog, s, with, free_, free_);
+	else       fprintf(stderr, "%s: the AppleMouse card cannot be in slot %d: that slot is taken by %s\n", prog, s, with);
+	return 1;
 }
 
 int insertHardDisk(char *filename) {
@@ -1131,6 +1172,8 @@ uint8_t softSwitches(uint16_t address, uint8_t value, bool WRT) {
 			return (uint8_t)(((sm_sr1 & 0x8000) ? 0x80 : 0) | ((sm_sr2 & 0x8000) ? 0x40 : 0));
 		}
 	}
+	if (g_mouse_slot && (address & 0xFFF0) == 0xC080 + g_mouse_slot * 16)
+		return mouse_io(address, value, WRT);                                     // AppleMouse II
 	if (rbl_on() && (address & 0xFFF0) == 0xC080 + ((g_vera_base >> 4) & 0x70))
 		return rbl_io(address, value, WRT);                                       // RBL-A2 Slinky + VERA map
 	if (g_xmem_slot && (address & 0xFFF0) == 0xC080 + g_xmem_slot * 16) return xmem_io(address, value, WRT);
@@ -1512,6 +1555,9 @@ static uint8_t readMemSlow_impl(uint16_t address) {
 	if ((address & 0xFF00) == SL6START)
 		return sl6[address - SL6START];                                             // disk][ or hard-disk card
 
+	if (g_mouse_slot && (address & 0xFF00) == 0xC000 + g_mouse_slot * 0x100)
+		return g_mouse_rom[address & 0xFF];                                         // AppleMouse II slot ROM
+
 	if (g_hd_present && (address & 0xFF00) == SL7START)
 		return sl7[address - SL7START];                                             // slot-7 block device firmware
 
@@ -1562,6 +1608,7 @@ void writeMemSlow(uint16_t address, uint8_t value) {
 	}
 
 	if (rbl_rom_at(address)) return;                                             // RBL-A2 slot ROM: ignored
+	if (g_mouse_slot && (address & 0xFF00) == 0xC000 + g_mouse_slot * 0x100) return;   // AppleMouse II slot ROM: ignored
 	if (g_vera_enabled && (address & 0xFFE0) == g_vera_base) {
 		speedlog_note(1, g_cyareg, ticks);                                           // : speed at this access
 		vera_sync();                                                                 // the VERA as of this cycle
@@ -1594,6 +1641,7 @@ void a2_reset(void) {
 		iie_update_memslow();
 	}
 	if (g_vera_card == VERA_CARD_RBL) slinky_reset(&g_rbl);       /* RBL-A2: registers cleared, ROM at $Cn00 */
+	if (g_mouse_slot) mouse_reset();                              /* AppleMouse II: mouse off, no interrupt */
 	fetchSyncAll();
 	puce6502RST();
 }

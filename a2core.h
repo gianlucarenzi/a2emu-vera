@@ -24,6 +24,9 @@
 
 extern uint8_t ram[RAMSIZE], rom[ROMSIZE], lgc[LGCSIZE], bk2[BK2SIZE], sl6[SL6SIZE];
 extern uint8_t fetchMem[0x10000];
+int     mouse_slot_check(const char *prog);   // 1 = the AppleMouse card's slot is another card's (told on stderr)
+uint8_t a2_main_peek(uint16_t a);       // main RAM $0000-$BFFF whatever the IIe banks say (the screen holes of the cards' firmware)
+void    a2_main_poke(uint16_t a, uint8_t v);
 void fetchSyncAll(void);
 void fetchSyncRam(void);
 void fetchSyncCx(void);

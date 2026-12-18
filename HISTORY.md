@@ -4,6 +4,38 @@ Development log of this fork: what was done, why, how it was checked and what wa
 left out.  Newest first.  The README's "Changes from upstream" table is the short
 version; this file keeps the reasoning, the sources and the test evidence.
 
+## 2026-12-18 -- the AppleMouse II card (`--mouse SLOT`)
+
+What: `a2emu --mouse SLOT` / `A2_MOUSE=SLOT` (`a2run --mouse SLOT`) puts an AppleMouse II card in a slot, so programs
+that use the mouse through its firmware (OpenGEOS, Apple II DeskTop, the cc65 mouse driver) find it and work.
+
+Why: the user wanted the mouse in a2emu for OpenGEOS on the Apple II.  OpenGEOS had a driver for the card since
+2026-12-15 (`hal_apple2_mouse.s`), but no emulator had the card, so that path had never run.  The design is that of
+Oscar Casamitjana's apple2e-emulator (`~/packages/apple2e-emulator`, MIT; it runs Apple II DeskTop in slot 4):
+Apple's card has its own processor and firmware ROM, which an emulator cannot ship, so the slot ROM is a 256-byte stub
+written here, with Apple's identification bytes (`$Cn05 $38`, `$Cn07 $18`, `$Cn0B $01`, `$Cn0C $20`, `$CnFB $D6`) and the
+entry table at `$Cn12-$Cn19`; each stub stores A into a register of the card (`$C080 + 16 * slot + command`), the
+command runs in `mousecard.c`, and the stub returns with the carry set on an error.  The position, the status and the
+mode are in the screen holes as the firmware leaves them.  A program that talks to the card's 6821 directly does not work.
+
+How: `mousecard.c/.h` (card), `a2core.c` (slot ROM at `$Cn00`, the registers in `softSwitches`, the /IRQ line in
+`cpu_vera_step`, reset, `mouse_slot_check`), `reinette.c` (SDL: over the Apple window the host pointer sets an absolute
+position inside the clamp window; the first click in the VERA/VEBRA window captures the pointer and the motion is
+relative, one count per host pixel; Alt+M or losing the focus gives it back), `a2run_input.c` (events `mdx N`,
+`mdy N`, `mb 0|1`).  The card never shares a slot: `--mouse 4` with the VERA in 4 stops with "that slot is taken by the
+VERA card (the VEBRA) ... slot 2 is free", and the same for the Disk II, the hard disk, `--xmem`, `--snesmax`, the debug
+card and slot 3 of the IIe.  A2_MOUSE is read in `vera_bus_init`, not in a constructor: a2emu's options set the variables
+in `main`.  Events that arrive while the software has the mouse off are dropped, as a real card does.
+
+Checked: `examples/test_mouse` (cc65 program, `make test`, 37 checks: the identification bytes, INITMOUSE, SETMOUSE
+(and a wrong mode), READMOUSE, POSMOUSE, CLAMPMOUSE, HOMEMOUSE, CLEARMOUSE, the moved and button bits, saturation at the
+clamps, SERVEMOUSE, the three interrupts, off and on); two broken cards (a wrong mode accepted, the "was down" bit never
+kept) are caught.  OpenGEOS (Apple II kernel, `--mouse 2`, plain VERA and VEBRA): INITMOUSE, SETMOUSE, POSMOUSE, then
+READMOUSE every frame; +120,+60 counts of script moved its pointer to 600,380 (its own acceleration), the button reached
+the desktop.  The SDL path on a private Xvfb with xdotool: the click captures (title changes), 12 steps of 8,4 gave
+exactly 8,4 counts each, Alt+M releases, the Apple window gave the absolute positions, the buttons reached the card.
+Left out: the card's interrupt modes are checked with the VBL of the emulator's own 60 Hz clock, not a real card's.
+
 ## 2026-12-18 -- VEBRA (the VERA board with the blitter bitstream) and uniform variables
 
 What: `a2emu --vebra` / `A2_VEBRA=1` (`a2run --vebra`) makes the VERA of the card the

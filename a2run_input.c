@@ -24,6 +24,9 @@
  *   snes2 N   first: $8000 B, $4000 Y, $2000 Select, $1000 Start, $0800 Up, $0400
  *             Down, $0200 Left, $0100 Right, $0080 A, $0040 X, $0020 L, $0010 R
  *             (needs the card: a2run --snesmax SLOT or A2_SNESMAX)
+ *   mdx N     AppleMouse II card (a2run --mouse SLOT or A2_MOUSE): the mouse moves N counts to the right (negative: left),
+ *   mdy N     N counts down (negative: up), once; the card has to be on (software has done SETMOUSE with mode bit 0)
+ *   mb 0|1    the button
  * Numbers: decimal, $hex or 0xhex.
  */
 #include <stdio.h>
@@ -33,8 +36,9 @@
 #include "puce6502.h"
 #include "a2core.h"
 #include "a2run_input.h"
+#include "mousecard.h"
 
-enum { EV_KEY, EV_KEYUP, EV_TAP, EV_PB, EV_PDL, EV_GPAD, EV_SNES };
+enum { EV_KEY, EV_KEYUP, EV_TAP, EV_PB, EV_PDL, EV_GPAD, EV_SNES, EV_MOUSE };
 typedef struct { long frame; int kind, idx, val; } ev_t;
 
 static ev_t *evs = NULL;
@@ -93,6 +97,10 @@ int a2in_load(const char *path) {
 		} else if (!strcmp(d, "snes1") || !strcmp(d, "snes2")) {
 			e.kind = EV_SNES; e.idx = d[4] - '1';
 			if (!num(v, &e.val) || e.val < 0 || e.val > 0xFFFF) goto bad;
+		} else if (!strcmp(d, "mdx") || !strcmp(d, "mdy") || !strcmp(d, "mb")) {
+			e.kind = EV_MOUSE; e.idx = !strcmp(d, "mdx") ? 0 : !strcmp(d, "mdy") ? 1 : 2;
+			if (!num(v, &e.val)) goto bad;
+			if (e.idx == 2 && (e.val < 0 || e.val > 1)) goto bad;
 		} else goto bad;
 		if (nev == cap) { cap = cap ? cap * 2 : 64; evs = realloc(evs, cap * sizeof *evs); }
 		evs[nev++] = e;
@@ -121,6 +129,12 @@ void a2in_frame(long frame) {
 		case EV_GPAD:
 			if (e->val < 0) g_gpad_en = 0;
 			else { g_gpad_en = 1; g_gpad = (uint8_t)e->val; }
+			break;
+		case EV_MOUSE:
+			if (!g_mouse_slot) fprintf(stderr, "a2run: mouse event without an AppleMouse card (--mouse)\n");
+			else if (e->idx == 0) mouse_move_rel(e->val, 0);
+			else if (e->idx == 1) mouse_move_rel(0, e->val);
+			else mouse_button(e->val);
 			break;
 		case EV_SNES:
 			if (!g_snesmax_slot) fprintf(stderr, "a2run: snes%d event without a SNES MAX card (--snesmax)\n", e->idx + 1);

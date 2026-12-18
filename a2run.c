@@ -57,6 +57,8 @@
  *     --input FILE          scripted input per VERA frame (keys, buttons, paddles, game-port
  *                           pad, SNES MAX pads): format in a2run_input.c (E8)
  *     --snesmax SLOT        SNES MAX card in SLOT (1-7; default: env A2_SNESMAX, else none)
+ *     --mouse SLOT          AppleMouse II card in SLOT (1-7; default: env A2_MOUSE, else none); moved by the
+ *                           input events mdx, mdy, mb (a2run_input.c)
  *     --text                print the Apple text page 1 at exit
  *     --no-writeback        never write floppy changes back to the image files
  *     --wav FILE            the VERA PSG + PCM mix as a WAV (48,828 Hz stereo 16-bit; E9,
@@ -84,6 +86,7 @@
 #include "puce6502.h"
 #include "veracore.h"
 #include "a2core.h"
+#include "mousecard.h"
 #include "sdcard.h"
 #include "a2run_audio.h"
 #include "a2run_input.h"
@@ -245,7 +248,7 @@ int main(int argc, char **argv) {
 	const char *zpenv = getenv("A2_ZPMIN");             /* --zpmin default (gates) */
 	int keys_at = 60, want_text = 0, quiet = 0, model = 0, phantom_given = 0;
 	const char *aux = NULL, *ram2e_nvm = NULL;
-	const char *input = NULL; int snesmax = -1;
+	const char *input = NULL; int snesmax = -1, mouse = 0;
 
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
@@ -292,6 +295,7 @@ int main(int argc, char **argv) {
 		else if (!strcmp(a, "--text"))        want_text = 1;
 		else if (!strcmp(a, "--input"))       input = ARG;
 		else if (!strcmp(a, "--snesmax"))     snesmax = atoi(ARG);
+		else if (!strcmp(a, "--mouse"))       mouse = atoi(ARG);
 		else if (!strcmp(a, "--quiet"))       quiet = 1;
 		else if (!strcmp(a, "--ym"))          { const char *m = ARG; ym_opt = !strcmp(m, "on") ? 1 : !strcmp(m, "off") ? 0 : -2;
 		                                        if (ym_opt == -2) { fprintf(stderr, "a2run: --ym on|off\n"); return 2; } }
@@ -346,6 +350,7 @@ int main(int argc, char **argv) {
 	if (ymlog) ym_log_open(ymlog);
 	g_phantom = phantom;
 	if (snesmax >= 0) g_snesmax_slot = snesmax;
+	if (mouse && !mouse_init(mouse)) { fprintf(stderr, "a2run: bad --mouse slot %d\n", mouse); return 2; }
 	if (input && !a2in_load(input)) return 2;
 	if (dbg_slot) g_dbg_slot = dbg_slot;
 	a2_dbg_hook = dbg_hook;
@@ -361,6 +366,7 @@ int main(int argc, char **argv) {
 	if (disk2 && !insertFloppy(NULL, (char *)disk2, 1)) { fprintf(stderr, "a2run: bad disk image %s\n", disk2); return 2; }
 	if (hd && !insertHardDisk((char *)hd)) { fprintf(stderr, "a2run: cannot open %s\n", hd); return 2; }
 	for (int i = 0; i < nloads; i++) if (!load_file(loads[i])) return 2;   /* after insertFloppy (it clears RAM) */
+	if (mouse_slot_check("a2run")) return 2;
 
 	a2_reset();
 	if (pc >= 0) {
