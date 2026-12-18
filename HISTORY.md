@@ -4,6 +4,76 @@ Development log of this fork: what was done, why, how it was checked and what wa
 left out.  Newest first.  The README's "Changes from upstream" table is the short
 version; this file keeps the reasoning, the sources and the test evidence.
 
+## 2026-12-18 -- VEBRA (the VERA board with the blitter bitstream) and uniform variables
+
+What: `a2emu --vebra` / `A2_VEBRA=1` (`a2run --vebra`) makes the VERA of the card the
+VEBRA, as `-vebra` does in atari800 and VICE: the board with the blit-0.1 bitstream
+(VERA_ATARI_PBI, `fpga-vera/blit-0.1`).  And every option and variable of the VERA
+has the same name for the VEBRA.
+
+Why: the VEBRA is a VERA with a fixed 640x480 1 bpp screen and a blitter where the
+audio registers are; the software for it (the Atari `test_blit`) has to run on the
+Apple II side too, and the three emulators should be told about it the same way.
+
+How (`veracore.c`, `vebra_blit.c/.h`, `a2core.c`, `a2run.c`, `reinette.c`):
+
+- One device, two personalities (as in the other emulators), not a second card:
+  `vc_set_vebra()` before `vc_init()`; `--vera-card` and the slot are independent of it.
+- `vebra_blit.c/.h` are the atari800 / VICE files, only the license header is new:
+  a clocked state machine for `blitter.v` and `boot_desktop.v`.  Its 25 MHz clock
+  comes from the VERA's 16 MHz steps through the carry `vc_tick` already keeps, and
+  it runs before every register access (`vc_read` / `vc_write`) and at each scan line,
+  so a program that polls BUSY sees the HDL's clocks (the desktop at 2288 us).
+- The registers as in `pbi_verax16.c`: DC_VIDEO writes masked with `$73` and video off
+  until the desktop is painted (then `$11`); DCSEL 63 `'V',0,1,2`, 62 `'BLIT'`, 61
+  interface 1 / capabilities `$7F` / 23 registers; ISR / IEN bit 3 (blit done); FX
+  reduced to FX_CTRL; no PSG / PCM (and no PCM underflow in the IRQ); NTSC and the
+  field bit off; sprite finder one entry in three clocks; VRAM zero at power-on;
+  `CTRL` bit 7 is the full power-on, desktop included.  `veracore.c` already kept the
+  RAM view and the palette / sprite view apart, which is the VEBRA's shadow RAM.
+- Video off is the blue screen as in atari800; a mode other than VGA counts as off.
+- YM2151: off by default with the VEBRA (the board has no audio); `--ym on` /
+  `A2_YM=1` still adds it, and the window opens no audio stream without it.
+- Window `VEBRA [A2]`; `scripts/a2emu-vera-windows` matches `VERA [` or `VEBRA [`
+  (alternatives separated by `|` also in `--vera`).
+- Variables: `A2_VERA_X` is also `A2_VEBRA_X` (`vc_getenv()`: the VEBRA name, then the
+  VERA one, then the older name), `--vebra-X` is `--vera-X`; an option sets the
+  VERA name and clears the alias, so it wins over the environment.  `A2_SDCARD`
+  became `A2_VERA_SDCARD` and `REGWATCH` / `VRAMLOG*` became `A2_VERA_REGWATCH` /
+  `A2_VERA_VRAMLOG*`; the old names are still read after the new ones.  An unknown
+  option now reports the argument as typed.
+- `examples/vera`: `vera_detect_blit()` / `vera_identify()` (`vera_detect()` is
+  unchanged and, as on the Atari, does not take a VEBRA: it asks for major >= 47).
+  `examples/test_blit` is the Apple II port of the Atari test: 86 checks, the desktop
+  scene and the bouncing window.  The data of the blitter are written with an
+  absolute store: an NMOS 6502 dummy read of `$1C` would step the blitter's index.
+
+Checked:
+
+- Engine against the C model of the bitstream (`blit_model.c`, the atari800
+  `test/vebra/run.sh` harness on this copy of the file): 8 seeds x 2000 blits and
+  lists equal, desktop in 57220 clocks.
+- `examples/test_blit` (`make test`): 86 / 86 on the ][+, //e and enhanced //e, in
+  slots 1-5 and 7, with the A2VERA, and with `--vera-card rbl` in slots 2 and 4.  It needs `--vebra`
+  to pass (without it, no card is found).
+- The VERA is unchanged: the VRAM, the screenshot and the audio of the seven VERA
+  examples (`test_font`, `vera_demo`, `test_fx`, `test_matrix`, `test_irq`,
+  `test_scrolling`, `test_maze`) are byte for byte those of the commit before.
+- SD card with `A2_SDCARD`, `A2_VERA_SDCARD`, `A2_VEBRA_SDCARD`, `--sdcard`,
+  `--vera-sdcard`, `--vebra-sdcard`; slot with `A2_VERA_SLOT`, `A2_VEBRA_SLOT` (wins),
+  `--vebra-slot` (an option wins over both) in a2run and, by screenshot, in a2emu;
+  YM2151 on / off in each combination (counted writes of a small 6502 program).
+- a2emu with `--vebra` under X: the windows `Reinette` top left and `VEBRA [A2]` bottom
+  right, not overlapping; screenshot of the desktop and the test result.
+- A bug of the first port of the test, not of the emulator: "XOR screen takes ~290
+  raster lines" counted the low 8 bits of SCANLINE, which is wrong when the frame
+  wraps inside the blit (and the reading near the frame end is 511, 0, 511, 1), and
+  where it wraps depends on the slot.  It counts small forward steps now.
+
+Left out: the VEBRA's own RAM contention (the engine has none, as in atari800), the
+Windows build was not run (the new file is in the list of sources), HDMI / NTSC
+outputs (the bitstream has VGA only).
+
 ## 2026-11-12 -- VERA Module RBL-A2: VERA + Slinky RAM disk in one slot
 
 What: `A2_VERA_CARD=rbl` (`a2run --vera-card rbl`) models the VERA Module RBL-A2

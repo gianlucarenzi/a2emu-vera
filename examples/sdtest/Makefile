@@ -26,7 +26,7 @@ test: sdtest.dsk
 
 run: sdtest.dsk
 	[ -f sd.img ] || python3 sdcheck.py make sd.img
-	A2_MODEL=$(if $(filter plus,$(MODEL)),,$(MODEL)) A2_SDCARD=sd.img a2emu sdtest.dsk
+	A2_MODEL=$(if $(filter plus,$(MODEL)),,$(MODEL)) A2_VERA_SDCARD=sd.img a2emu sdtest.dsk
 
 clean:
 	rm -f *.o *.bin sdtest.dsk sd.img

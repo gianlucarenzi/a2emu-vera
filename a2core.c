@@ -140,19 +140,22 @@ void vera_bus_init(void)
       if (g_cyareg_model && getenv("A2_GS_BOOTFAST") && atoi(getenv("A2_GS_BOOTFAST"))) {
           g_cyareg = 0x80; g_a2_speed_permille = g_gs_fast_permille;
       } }
-    { const char *e = getenv("A2_VERA_IRQ"); g_vera_irq = e ? atoi(e) : 1;
-      e = getenv("A2_VERA_SLOT"); if (e && atoi(e) >= 1 && atoi(e) <= 7) g_vera_base = 0xC000 + atoi(e) * 0x100;
-      e = getenv("A2_VERA_CARD"); if (e && *e && !vera_card_set(e))
+    /* the VERA's variables are A2_VERA_<X>, each also as A2_VEBRA_<X> (veracore.h vc_getenv):
+       the board is the VEBRA, with the blit-0.1 bitstream, when A2_VEBRA is on */
+    { const char *e = vc_getenv("IRQ", NULL); g_vera_irq = e ? atoi(e) : 1;
+      e = vc_getenv("SLOT", NULL); if (e && atoi(e) >= 1 && atoi(e) <= 7) g_vera_base = 0xC000 + atoi(e) * 0x100;
+      e = vc_getenv("CARD", NULL); if (e && *e && !vera_card_set(e))
           fprintf(stderr, "a2emu: unknown A2_VERA_CARD=%s (a2vera, rbl)\n", e); }
+    { const char *e = getenv("A2_VEBRA"); vc_set_vebra(e && *e && strcmp(e, "0") && strcmp(e, "off")); }
     vc_init(&g_vera);
-    { const char *e = getenv("A2_VERA_RENDERER");                                // exact | fast | auto (default)
+    { const char *e = vc_getenv("RENDERER", NULL);                               // exact | fast | auto (default)
       if (e && *e) { int m = vc_renderer_parse(e);
           if (m >= 0) vc_set_renderer(m);
           else fprintf(stderr, "a2emu: unknown A2_VERA_RENDERER=%s (exact, fast, auto)\n", e); } }
-    { const char *e = getenv("A2_SDCARD");                                       // SD card on the VERA's SPI
+    { const char *e = vc_getenv("SDCARD", "A2_SDCARD");                          // SD card on the VERA's SPI
       if (e && *e && !sdcard_attach(e)) fprintf(stderr, "a2emu: cannot use SD card image %s\n", e); }
     { const char *e = getenv("A2_YM");                                           // E14: the A2VERA's YM2151,
-      ym_init(e ? atoi(e) : g_vera_card != VERA_CARD_RBL); }                     //   the RBL-A2 has none
+      ym_init(e ? atoi(e) : a2_ym_default()); }
     if (g_vera.framebuffer == NULL) {
         g_vera.framebuffer = calloc((size_t)VC_SCREEN_W * VC_SCREEN_H, sizeof(uint32_t));
     }
@@ -1063,6 +1066,12 @@ int     g_vera_card = VERA_CARD_A2VERA;
 uint8_t g_rbl_mem[RBL_MEM_SIZE];
 static Slinky g_rbl;
 _Static_assert(RBL_MEM_SIZE == SLINKY_SIZE, "rbla2/a2_slinky.h size");
+
+/* the YM2151 is on by default with the A2VERA only: the RBL-A2 has none (its slot ROM answers
+   $Cn20-$CnFF) and the VEBRA is the board without audio */
+int a2_ym_default(void) {
+	return g_vera_card != VERA_CARD_RBL && !vc_is_vebra();
+}
 
 int vera_card_set(const char *name) {
 	if (!strcmp(name, "a2vera")) { g_vera_card = VERA_CARD_A2VERA; return 1; }

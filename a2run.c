@@ -15,11 +15,19 @@
  *                           written back to their files at exit (E6) unless --no-writeback
  *     --hd F                ProDOS block device in slot 7 (.po/.hdv/.2mg, up to 32 MB): boots first
  *     --sdcard F            SD card image (raw 512-byte sectors, >= 512 KB) on the VERA's SPI port
- *                           (default: env A2_SDCARD); written through
+ *                           (also --vera-sdcard; env A2_VERA_SDCARD, older name A2_SDCARD);
+ *                           written through
  *     --load FILE@ADDR      copy FILE into RAM at ADDR (hex, $ or 0x optional); repeatable
  *     --pc ADDR             start the CPU at ADDR (I=1, SP=$FF) instead of the ROM reset
  *     --cycles N            stop after N CPU cycles (exit 124)
  *     --frames N            stop after N VERA frames (exit 124)
+ *     --vebra               the board with the VEBRA bitstream (blit-0.1) instead of VERA 48.0.1's:
+ *                           a 640 x 480 1 bpp screen with a desktop painted at power-on, a blitter
+ *                           in $1B-$1D, no audio (the YM2151 is off by default too), no FX but
+ *                           FX_CTRL; env A2_VEBRA=1.  As in atari800 and VICE, every VERA option
+ *                           below is also --vebra-X (--vera-slot = --vebra-slot, ...) and every
+ *                           variable A2_VERA_X is also A2_VEBRA_X (the same one; if both are set
+ *                           the VEBRA one wins; a flag wins over either)
  *     --vera-slot N         VERA card in slot N (1-7, default 4; 0 = no VERA card)
  *     --vera-irq on|off     VERA IRQ -> /IRQ (default on = A2VERA with D1)
  *     --vera-card C         a2vera (default; env A2_VERA_CARD) | rbl = VERA Module RBL-A2: the VERA
@@ -57,7 +65,8 @@
  *     --psgvlog FILE        the same, sampled at each VSYNC before its IRQ runs (the
  *                           state after the previous IRQ's work; a2run_audio.c)
  *     --ym on|off           the A2VERA's YM2151 at VERA base + $20 (E14; default on, env A2_YM;
- *                           off with --vera-card rbl, which has none); its audio is in the --wav mix
+ *                           off with --vera-card rbl, which has none, and with --vebra, the board
+ *                           without audio); its audio is in the --wav mix
  *     --ymlog FILE          every YM2151 data write: "<frame> <reg> <val>" (hex)
  *     --pctrace N           print the last N program counters (one per ~32-cycle step) at exit
  *     --stop-pc ADDR        stop as soon as a step ends at ADDR (exit 125; with --pctrace)
@@ -226,6 +235,7 @@ int main(int argc, char **argv) {
 	const char *hd = NULL, *sdcard = NULL; int writeback = 1;
 	const char *disk1 = NULL, *disk2 = NULL, *xmem_img = NULL, *xmem_dump = NULL;
 	const char *vera_card = NULL, *rbl_img = NULL, *rbl_dump = NULL, *vera_renderer = NULL;
+	int vebra = 0;
 	const char *shot_exit = NULL, *keys = NULL, *loads[32]; int nloads = 0;
 	long pc = -1; unsigned long long max_cycles = 0; long max_frames = 0;
 	int vera_slot = 0, vslot_given = 0, vera_irq = -1, phantom = 1, xmem_kb = 0, xmem_slot = 5, dbg_slot = 3;
@@ -239,7 +249,11 @@ int main(int argc, char **argv) {
 
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
+		char alias[64];
 		#define ARG (i + 1 < argc ? argv[++i] : (fprintf(stderr, "a2run: %s needs a value\n", a), exit(2), ""))
+		if (!strncmp(a, "--vebra-", 8) && strlen(a) < sizeof alias - 3)     /* --vebra-X is --vera-X */
+			{ snprintf(alias, sizeof alias, "--vera-%s", a + 8); a = alias; }
+		if (!strcmp(a, "--vera-sdcard")) a = "--sdcard";
 		if      (!strcmp(a, "--rom"))         snprintf(romdir, sizeof romdir, "%s", ARG);
 		else if (!strcmp(a, "--disk1"))       disk1 = ARG;
 		else if (!strcmp(a, "--disk2"))       disk2 = ARG;
@@ -250,6 +264,7 @@ int main(int argc, char **argv) {
 		else if (!strcmp(a, "--pc"))          pc = parse_addr(ARG);
 		else if (!strcmp(a, "--cycles"))      max_cycles = strtoull(ARG, NULL, 0);
 		else if (!strcmp(a, "--frames"))      max_frames = atol(ARG);
+		else if (!strcmp(a, "--vebra"))       vebra = 1;
 		else if (!strcmp(a, "--vera-slot"))   { vera_slot = atoi(ARG); vslot_given = 1; }
 		else if (!strcmp(a, "--vera-irq"))    vera_irq = strcmp(ARG, "off") != 0;
 		else if (!strcmp(a, "--vera-card"))   vera_card = ARG;
@@ -289,7 +304,7 @@ int main(int argc, char **argv) {
 		else if (!strcmp(a, "--psgvlog"))     { if (!a2audio_open_psgvlog(ARG)) { fprintf(stderr, "a2run: cannot write %s\n", argv[i]); return 2; } }
 		else if (!strcmp(a, "--psglog"))      { if (!a2audio_open_psglog(ARG)) { fprintf(stderr, "a2run: cannot write %s\n", argv[i]); return 2; } }
 		else if (a[0] != '-' && !disk1)       disk1 = a;
-		else { fprintf(stderr, "a2run: unknown option %s (see the header of a2run.c)\n", a); return 2; }
+		else { fprintf(stderr, "a2run: unknown option %s (see the header of a2run.c)\n", argv[i]); return 2; }
 	}
 	(void)parse_num;
 
@@ -308,13 +323,14 @@ int main(int argc, char **argv) {
 		if (*e == ',') { zpmin_top = (unsigned)strtol(e + 1, NULL, 0); zpmin_arm = 0; }
 	}
 	vera_bus_init();                                  /* env defaults first, then the flags win */
+	if (vebra) vc_set_vebra(1);
 	if (vera_renderer) {
 		int m = vc_renderer_parse(vera_renderer);
 		if (m < 0) { fprintf(stderr, "a2run: --vera-renderer exact|fast|auto\n"); return 2; }
 		vc_set_renderer(m);
 	}
 	if (vera_card && !vera_card_set(vera_card)) { fprintf(stderr, "a2run: --vera-card a2vera|rbl\n"); return 2; }
-	if (vera_card && ym_opt < 0 && !getenv("A2_YM")) ym_init(g_vera_card != VERA_CARD_RBL);   /* the RBL-A2 has no YM2151 */
+	if ((vera_card || vebra) && ym_opt < 0 && !getenv("A2_YM")) ym_init(a2_ym_default());     /* the RBL-A2 and the VEBRA have no YM2151 */
 	if ((rbl_img || rbl_dump) && g_vera_card != VERA_CARD_RBL) { fprintf(stderr, "a2run: --rbl-image/--rbl-dump need --vera-card rbl\n"); return 2; }
 	if (rbl_img) {
 		FILE *f = fopen(rbl_img, "rb");

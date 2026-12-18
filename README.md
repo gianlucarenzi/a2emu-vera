@@ -45,16 +45,35 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   there (`vera_detect()` and libvera's start-up do it when they read `"VERAS"` at `$CnF0`).  The
   RAM disk is formatted when the card is chosen and survives resets (`a2run --rbl-image F`,
   `--rbl-dump F`).  Model and ROM: copies of the card firmware's headers in `rbla2/`.
+- VEBRA: `a2emu --vebra` / `A2_VEBRA=1` (`a2run --vebra`) makes the board the VEBRA (Versatile Embedded Blitter Retro
+  Adapter): the VERA board with the blit-0.1 bitstream, as in atari800 and VICE.  For the software it is a VERA with a
+  fixed 640x480 1 bpp screen, a gray desktop painted 2.3 ms after power-on (BUSY until then; DC_VIDEO is video off until
+  it is, then `$11`), and a blitter in the registers `$1B-$1D` (index, data, control / status; ISR / IEN bit 3 = blit
+  done) where the VERA has its audio.  No audio (no PSG, no PCM; the YM2151 of the card is off by default too, `--ym on`
+  keeps it), no FX but FX_CTRL, the VGA output only, a sprite finder that looks at an entry every third clock.  The
+  blitter is `vebra_blit.c`, the same file as in atari800 and VICE: a state-by-state port of the bitstream's
+  `blitter.v` / `boot_desktop.v`, so the results of a blit and the clocks it takes are the HDL's (no RAM contention).
+  DCSEL 63 reads `'V',0,1,2`, DCSEL 62 `'BLIT'`, DCSEL 61 interface / capabilities / registers.  `--vera-card` is
+  independent of it.  The VERA window is titled `VEBRA [A2]`; `scripts/a2emu-vera-windows` places it as the VERA one.
+  Registers: `VERA-BLIT-0.1-Programmers-Reference.md` of VERA_ATARI_PBI.  `examples/test_blit` (`make test`) is its
+  86-check test, run from a Disk II as the Atari one is; `examples/vera`'s `vera_detect_blit()` finds the card
+  (`vera_detect()` takes only a VERA, major >= 47).
+- Variables: as in atari800 (`VEBRA_X` for `VERAX16_X`) and VICE (`-vebrabase` for `-verabase`), every `A2_VERA_X` is
+  also `A2_VEBRA_X` and every `--vera-X` also `--vebra-X`: the same setting, so `A2_VEBRA_SLOT=5` or `--vebra-slot 5`
+  is `A2_VERA_SLOT=5` (the VEBRA name wins if both variables are set; an option wins over the environment).  The
+  names are `A2_VERA_SLOT`, `_IRQ`, `_CARD`, `_RENDERER`, `_MIDLINE`, `_SDCARD` (the SD card was `A2_SDCARD`: still read,
+  after the others) and the debug ones `A2_VERA_REGWATCH`, `A2_VERA_VRAMLOG` with `_SKIP`, `_LO`, `_HI`, `_NZ`, `_ADDR`
+  (were `REGWATCH`, `VRAMLOG`, `VRAMLOGSKIP`, ...: still read).  `--vera-sdcard` / `--vebra-sdcard` are `--sdcard`.
 - Windows: `scripts/a2emu-vera [args]` starts this tree's a2emu and places its windows with the
   window manager (`scripts/a2emu-vera-windows`, wmctrl): Apple II top-left, VERA bottom-right of the
   primary display, computed from xrandr and the panels, for any resolution or number of displays.
-  The VERA window is titled `VERA [A2]`, as `VERA [C64]` in VICE and `VERA [A8]` in atari800, so the
-  same script places any of them with no options: `scripts/a2emu-vera-windows --pid $(pgrep -n x64sc)`.
+  The VERA window is titled `VERA [A2]`, as `VERA [C64]` in VICE and `VERA [A8]` in atari800 (`VEBRA [..]` with
+  the VEBRA), so the same script places any of them with no options: `scripts/a2emu-vera-windows --pid $(pgrep -n x64sc)`.
 - `make install` copies binaries, `assets/` and `rom/` to `~/.local/share/a2emu-vera` and puts `a2emu`/`a2run`/`a2fs` in `~/bin` (override with `DATADIR=`/`BINDIR=`); `make uninstall` removes them but keeps the installed `rom/`.
 - Keys: Ctrl+F1 / Alt+F1 save the floppy in drive 1 / 2 back to its file, F2 screenshot, F3 paste the clipboard as keystrokes,
   Shift/Ctrl+F4 volume, Shift/Ctrl+F5/F6 joystick release/action speed, Shift/Ctrl+F7 zoom,
   F9 warp, F10 pause, F11 reset, F12 help.
-- SD card: `A2_SDCARD=sd.img` (or `a2run --sdcard sd.img`) puts a raw image of 512-byte sectors (at least 512 KB) on the VERA's SPI port as an SDHC card in SPI mode (CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD13/23/41/51; written through).  The SPI follows VERA 48.0.1's `spictrl.v` clock by clock: a byte takes 16 VERA clocks, 512 with SLOW.
+- SD card: `A2_VERA_SDCARD=sd.img` (or `a2run --sdcard sd.img`) puts a raw image of 512-byte sectors (at least 512 KB) on the VERA's SPI port as an SDHC card in SPI mode (CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD13/23/41/51; written through).  The SPI follows VERA 48.0.1's `spictrl.v` clock by clock: a byte takes 16 VERA clocks, 512 with SLOW.
 - No-Slot Clock (IIe): a Dallas DS1216E SmartWatch under the CD ROM, read through the internal ROM at `$C100-$CFFF` (the usual driver: `STA $C00A`, `LDA $C304`, the 64-bit recognition pattern with `LDA $C300`/`$C301`, then 64 reads of `$C304` on D0; libvera's `plat_rtc`).  Its time never goes back: it starts from the date saved by the last run (`A2_NSC_FILE`, default `~/.config/a2emu-vera/nsc-clock.txt`, a line `YYYY-MM-DD HH:MM:SS`; 1980-01-01 00:00:00 without one), runs with the emulated CPU (a second every 1,020,484 cycles), is saved when the emulator exits, and a program setting it moves it forward only.  `A2_NSC=0`: no clock.
 - VERA timing: the VERA catches up to the CPU before every register access and after every instruction (where its IRQ is sampled, as on the 6502); its audio makes a sample every 512 VERA clocks, so the PCM FIFO and AFLOW follow CPU time.  Writes to the composer/layer registers and, unless `A2_VERA_MIDLINE=0`, to VRAM/palette/sprites draw the line up to the beam first: raster effects land on the pixel (x16emu does the VRAM part only with `-midline-effects`).
 - `--wav out.wav` (`A2_WAV`) records the stereo card audio, `--no-speaker` (`A2_SPEAKER=0`) drops the speaker stream, `--fps` (`A2_FPS=1`) prints the emulated clock and the VERA frame rate; `a2run --psgvlog FILE` logs the PSG registers at each VSYNC, before its IRQ.
@@ -85,7 +104,7 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   third and reads it back, then checks it from the host) use the SDK from this tree.
 - The header of `a2run.c` lists the headless options (`--model`, `--aux`, `--hd`, `--frames`, `--keys`,
   `--input`, `--wav`, `--ymlog`, `--ym off`, ...).
-- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
+- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off; with `--vebra`, the board without audio, it is off too.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
 
 ## Changes from upstream
 
@@ -102,10 +121,11 @@ What this fork (github.com/gianlucarenzi/a2emu-vera) adds to sandlbn/a2emu-vera 
 | IIe double-res | Double hi-res and double lo-res when DHIRES (`$C05E`), 80COL and an aux card are on; colours as MAME; `examples/dblres` | 4c14713 |
 | Disk II | Timed disk model: a write starts on the next nibble, not the one just read | 7943cab |
 | VERA | Line buffers, SCANLINE, VSTART and sprite timing per the 48.0.1 HDL; audio on VERA time, IRQ per instruction, mid-line raster effects; ISR write clears bits 2:0 only; SPI per `spictrl.v` with an SD card image; 16-bit PCM fixed | 17e1791, 92f4bd4, 484a5c6, 1aa0e1e |
+| VEBRA | `--vebra` / `A2_VEBRA=1`: the board with the blit-0.1 bitstream (1 bpp screen, desktop, blitter in `$1B-$1D`, no audio), the engine shared with atari800 and VICE (`vebra_blit.c`); `examples/test_blit`; every `A2_VERA_X` / `--vera-X` also `A2_VEBRA_X` / `--vebra-X`, the SD card as `A2_VERA_SDCARD`, the debug variables prefixed | - |
 | RBL-A2 | `A2_VERA_CARD=rbl` / `--vera-card rbl`: VERA Module RBL-A2, the VERA + a Slinky RAM disk with a ProDOS slot ROM in one slot; `vera_detect()` maps its VERA in | a749511 |
 | VERA slot | Configurable slot (`A2_VERA_SLOT`, `--vera-slot`); runtime slot detection for programs, robust against the hard disk and the floating bus | cd7ba20, 2c17344, f96c473, 2517f88, 40c0870 |
-| Windows | Close from the X of either window; cursor hidden; window titles show the model, VERA window `VERA [A2]`; `a2emu-vera-windows` places the windows of a2emu, VICE (`VERA [C64]`) and atari800 (`VERA [A8]`) | 0e12d91, cac8ca5, 494f8bd, 6a43b11, 94c3f19 |
-| Examples | `hello`, `fstest` (A2FS on a Disk II, no DOS), `memtest`, `sdtest`, `vera_demo`; VERA_C64 test ports `test_font`, `test_scrolling`, `test_maze`, `test_fx`, `test_matrix`, `test_irq`; `ramworks` (aux banking + RAM2E); VERA stores without the NMOS dummy read | 52416cc, 91cbfa0, 9b9060c, 5d95fe0, eee485c, 4f65783, dc2772c, 578bd22, 1f8357b, 197860b, ed1ff1e, 7d7d653 |
+| Windows | Close from the X of either window; cursor hidden; window titles show the model, VERA window `VERA [A2]` (`VEBRA [A2]` with `--vebra`); `a2emu-vera-windows` places the windows of a2emu, VICE (`VERA [C64]`) and atari800 (`VERA [A8]`), or their `VEBRA [..]` | 0e12d91, cac8ca5, 494f8bd, 6a43b11, 94c3f19 |
+| Examples | `hello`, `fstest` (A2FS on a Disk II, no DOS), `memtest`, `sdtest`, `vera_demo`, `test_blit` (the VEBRA); VERA_C64 test ports `test_font`, `test_scrolling`, `test_maze`, `test_fx`, `test_matrix`, `test_irq`; `ramworks` (aux banking + RAM2E); VERA stores without the NMOS dummy read | 52416cc, 91cbfa0, 9b9060c, 5d95fe0, eee485c, 4f65783, dc2772c, 578bd22, 1f8357b, 197860b, ed1ff1e, 7d7d653 |
 | SD card | Image offsets are 64-bit: images over 2 GB work in the Windows build too (upstream's SD card is not taken: the one above has more commands, CRCs, Ncr/Nac, CMD25, read-only images) | 3bae7d4 |
 | Clock | No-Slot Clock (DS1216E) on the IIe for libvera's `plat_rtc`: runs with the machine, starts from the date saved by the last run (`A2_NSC_FILE`), never goes back; `A2_NSC=0` removes it | def0be6 |
 | Docs | Where the ROMs came from (and that downloading them needs the hardware); `PR#3` needs aux memory; this table | a41f1aa, 4b883c2 |

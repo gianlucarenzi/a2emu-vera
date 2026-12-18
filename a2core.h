@@ -93,6 +93,9 @@ void cpu_vera_step(void);                   // ~32 CPU cycles + VERA (59.52 Hz) 
 extern int      g_vera_card;
 extern uint8_t  g_rbl_mem[RBL_MEM_SIZE];    // the RBL-A2's RAM disk (formatted /SLINKY at selection)
 int  vera_card_set(const char *name);       // "a2vera" | "rbl": 0 on an unknown name
+int  a2_ym_default(void);                   // YM2151 on unless the card is the RBL-A2 or the board the VEBRA
+// the board's bitstream: A2_VEBRA=1 / a2run --vebra = the VEBRA (veracore.h): a VERA with a 1 bpp
+// screen and a blitter, no audio.  The VERA's variables, A2_VERA_<X>, are also A2_VEBRA_<X>.
 
 // RAM card (Slinky, E5) and debug card (E7)
 extern int      g_xmem_slot;

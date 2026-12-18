@@ -2,7 +2,8 @@
 # a2emu-vera-windows: place an emulator's windows with the window manager (wmctrl),
 # never overlapping: the emulator TOP-LEFT, VERA BOTTOM-RIGHT of a display.  Works
 # for every emulator with a VERA window titled "VERA [<machine>]": a2emu ("VERA [A2]"),
-# VICE ("VERA [C64]"), atari800 ("VERA [A8]").
+# VICE ("VERA [C64]"), atari800 ("VERA [A8]"), or "VEBRA [<machine>]" when the board is the
+# VEBRA (a2emu --vebra, VICE -vebra, atari800 -vebra).
 #
 # Usage: a2emu-vera-windows [--pid PID] [--left] [--timeout SECONDS] [--print]
 #                           [--main TITLE] [--vera TITLE]
@@ -10,7 +11,8 @@
 #   --left     the display at x = 0 instead of the primary one
 #   --timeout  how long to wait for both windows (default 10 s)
 #   --print    only print where the windows would go
-#   --vera     VERA window title substring (default "VERA [", any machine)
+#   --vera     VERA window title substring (default "VERA [" or "VEBRA [", any machine);
+#              several alternatives are separated by |
 #   --main     emulator window title substring (default: the other window of the
 #              process that owns the VERA window)
 #
@@ -21,7 +23,7 @@
 
 PID=
 MAIN=
-VTITLE="VERA ["
+VTITLE="VERA [|VEBRA ["
 PRINT=0
 LEFT=0
 TIMEOUT=10
@@ -74,9 +76,15 @@ done
 wait_win() {
     local i w
     for i in $(seq $((TIMEOUT * 10))); do
-        w=$(wmctrl -lp | awk -v t="$1" -v x="$2" -v p="$PID" '{
+        w=$(wmctrl -lp | awk -v t="$1" -v x="$2" -v p="$PID" '
+            function has(s, list,   n, a, k) {        # a title that contains one of the | alternatives
+                n = split(list, a, "|")
+                for (k = 1; k <= n; k++) if (a[k] != "" && index(s, a[k])) return 1
+                return 0
+            }
+            {
                 s = $0; for (k = 0; k < 4; k++) sub(/^[^ ]+ +/, "", s)
-                if (index(s, t) && !(x != "" && index(s, x)) && (p == "" || $3 == p)) { print $1, $3; exit }
+                if ((t == "" || has(s, t)) && !(x != "" && has(s, x)) && (p == "" || $3 == p)) { print $1, $3; exit }
             }')
         [ -n "$w" ] && { echo "$w"; return 0; }
         sleep 0.1

@@ -67,6 +67,19 @@ typedef struct vc_s {
 /* Initialize VERA to power-on state */
 void vc_init(vc_t *v);
 
+/* VEBRA (Versatile Embedded Blitter Retro Adapter): the same board with the blit-0.1
+ * bitstream instead of VERA 48.0.1 (vebra_blit.h).  For the software it is a VERA with a
+ * fixed 640 x 480 1 bpp screen, a desktop painted at power-on, a blitter in $1B-$1D (where the
+ * VERA has the audio registers), no audio and no FX but FX_CTRL.  vc_set_vebra() chooses the
+ * bitstream and powers the chip on again, so call it before the machine runs. */
+void vc_set_vebra(int on);
+int  vc_is_vebra(void);
+
+/* The environment variables of the VERA: A2_VERA_<name>, also under the name of the VEBRA,
+ * A2_VEBRA_<name> (the same variable, as -vebra-X is -vera-X in atari800 and VICE; the VEBRA one
+ * wins when both are set), then the older name `legacy` if given (NULL: none).  NULL if unset. */
+const char *vc_getenv(const char *name, const char *legacy);
+
 /* Read a VERA register ($00-$1F) */
 uint8_t vc_read(vc_t *v, int reg);
 

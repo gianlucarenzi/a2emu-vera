@@ -5,7 +5,46 @@
 volatile unsigned char *vera = (volatile unsigned char *)0xC400;
 unsigned char vera_slot = 0;
 
-unsigned char vera_detect(void)
+void vera_dc_frame(unsigned char dcsel, unsigned char *out)
+{
+    volatile unsigned char *p = vera;
+
+    p[5] = (unsigned char)(dcsel << 1);
+    out[0] = p[9];
+    out[1] = p[10];
+    out[2] = p[11];
+    out[3] = p[12];
+    p[5] = 0x00;
+}
+
+unsigned char vera_identify(vera_ident_t *id)
+{
+    unsigned char f[4];
+
+    id->family = VERA_FAMILY_NONE;
+    id->major = id->minor = id->build = id->iface = id->caps = id->nregs = 0;
+    vera_dc_frame(63, f);
+    if (f[0] != 'V')
+        return VERA_FAMILY_NONE;
+    id->major = f[1];
+    id->minor = f[2];
+    id->build = f[3];
+    vera_dc_frame(62, f);
+    if (f[0] == 'B' && f[1] == 'L' && f[2] == 'I' && f[3] == 'T') {
+        id->family = VERA_FAMILY_BLIT;
+        vera_dc_frame(61, f);
+        id->iface = f[0];
+        id->caps = f[1];
+        id->nregs = f[2];
+    } else if (id->major >= 47) {
+        id->family = VERA_FAMILY_STOCK;
+    }
+    return id->family;
+}
+
+/* the slot scan of vera_detect() and vera_detect_blit(): blit = 0 takes a VERA (DCSEL 63 reads
+   'V' and a major >= 47), blit = 1 a VEBRA (DCSEL 62 reads 'BLIT') */
+static unsigned char vera_scan(unsigned char blit, vera_ident_t *id)
 {
     unsigned char s, v, m;
     volatile unsigned char *p;
@@ -30,7 +69,7 @@ unsigned char vera_detect(void)
         v = p[9];
         m = p[10];
         p[5] = 0x00;
-        if (p[5] != 0x00 || v != 'V' || m < 47)
+        if (p[5] != 0x00 || v != 'V' || (!blit && m < 47))
             continue;
         p[5] = 0x7E;
         if (p[9] != v || p[10] != m || p[5] != 0x7E) {
@@ -40,6 +79,18 @@ unsigned char vera_detect(void)
         p[5] = 0x00;
         vera = p;
         vera_slot = s;
+        if (blit) {
+            /* the family, as the VEBRA's bitstream answers it, twice too */
+            vera_ident_t i;
+
+            if (vera_identify(&i) != VERA_FAMILY_BLIT || vera_identify(&i) != VERA_FAMILY_BLIT) {
+                vera = (volatile unsigned char *)0xC400;
+                vera_slot = 0;
+                continue;
+            }
+            if (id)
+                *id = i;
+        }
         vera_io_init((unsigned char)(0xC0 + s));
         VERA_ADDR_L = 0;
         VERA_ADDR_M = 0;
@@ -47,6 +98,16 @@ unsigned char vera_detect(void)
         return s;
     }
     return 0;
+}
+
+unsigned char vera_detect(void)
+{
+    return vera_scan(0, 0);
+}
+
+unsigned char vera_detect_blit(vera_ident_t *id)
+{
+    return vera_scan(1, id);
 }
 
 void vera_wait_vsync(void)
