@@ -58,9 +58,24 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   Registers: `VERA-BLIT-0.1-Programmers-Reference.md` of VERA_ATARI_PBI.  `examples/test_blit` (`make test`) is its
   86-check test, run from a Disk II as the Atari one is; `examples/vera`'s `vera_detect_blit()` finds the card
   (`vera_detect()` takes only a VERA, major >= 47).
+- VERAQD: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the board the VERAQD: the VERA board with the qd-0.1
+  bitstream (VERA_ATARI_PBI, `fpga-vera/qd-0.1`), as `-veraqd` in atari800 and VICE.  For the software it is a VERA with a
+  fixed 640x480 1 bpp screen (two colours, `VIDEO_COLORS`), a 16x16 cursor drawn by the video logic, a gray desktop
+  painted after power-on, and a QuickDraw engine in the registers `$0D-$1D`: a small processor that runs QuickDraw from the
+  command bytes written to `QD_FIFO` (`$0D`: rectangles, ovals, polygons, arcs, lines, text, clipping, `CopyBits`,
+  pictures recorded into the VRAM and run again with one command, ...) and answers through the same register; ISR / IEN
+  bit 3 = the engine is idle (or ran the IRQ command).  No audio, no layers, sprites or palette, no FX but FX_CTRL.  The
+  engine is `veraqd.c` / `veraqd_fw.h`, the same files as in atari800 and VICE: the C model runs the real firmware of the
+  bitstream (`veraqd_fw.h`, or a hex file of `tools/qdasm.py` with `--vera-fw FILE` / `A2_VERA_FW`) clock by clock, on the
+  blitter of `vebra_blit.c`, so the results and the clocks are the engine's.  DCSEL 63 reads `'V',0,1,1`, DCSEL 62
+  `'QDRW'`, DCSEL 61 interface 1 / capabilities `$FF`.  The VERA window is titled `VERAQD [A2]`.  A board is the VERA, the
+  VEBRA or the VERAQD (the one set last wins; `--vebra --veraqd` is the VERAQD).  Registers:
+  `VERA-QD-0.1-Programmers-Reference.md` of VERA_ATARI_PBI; `examples/test_qd` (`make test`: 34 checks run from a Disk II,
+  and 10 on the picture of the window) and `vera_detect_qd()` of `examples/vera`.
 - Variables: as in atari800 (`VEBRA_X` for `VERAX16_X`) and VICE (`-vebrabase` for `-verabase`), every `A2_VERA_X` is
-  also `A2_VEBRA_X` and every `--vera-X` also `--vebra-X`: the same setting, so `A2_VEBRA_SLOT=5` or `--vebra-slot 5`
-  is `A2_VERA_SLOT=5` (the VEBRA name wins if both variables are set; an option wins over the environment).  The
+  also `A2_VEBRA_X` and `A2_VERAQD_X`, and every `--vera-X` also `--vebra-X` and `--veraqd-X`: the same setting, so
+  `A2_VEBRA_SLOT=5` or `--vebra-slot 5` is `A2_VERA_SLOT=5` (the VERAQD name wins if several are set, then the VEBRA one;
+  an option wins over the environment).  The
   names are `A2_VERA_SLOT`, `_IRQ`, `_CARD`, `_RENDERER`, `_MIDLINE`, `_SDCARD` (the SD card was `A2_SDCARD`: still read,
   after the others) and the debug ones `A2_VERA_REGWATCH`, `A2_VERA_VRAMLOG` with `_SKIP`, `_LO`, `_HI`, `_NZ`, `_ADDR`
   (were `REGWATCH`, `VRAMLOG`, `VRAMLOGSKIP`, ...: still read).  `--vera-sdcard` / `--vebra-sdcard` are `--sdcard`.
@@ -104,7 +119,7 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   third and reads it back, then checks it from the host) use the SDK from this tree.
 - The header of `a2run.c` lists the headless options (`--model`, `--aux`, `--hd`, `--frames`, `--keys`,
   `--input`, `--wav`, `--ymlog`, `--ym off`, ...).
-- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off; with `--vebra`, the board without audio, it is off too.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
+- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off; with `--vebra` or `--veraqd`, the boards without audio, it is off too.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
 
 ## Changes from upstream
 
@@ -122,11 +137,12 @@ What this fork (github.com/gianlucarenzi/a2emu-vera) adds to sandlbn/a2emu-vera 
 | Disk II | Timed disk model: a write starts on the next nibble, not the one just read | 7943cab |
 | VERA | Line buffers, SCANLINE, VSTART and sprite timing per the 48.0.1 HDL; audio on VERA time, IRQ per instruction, mid-line raster effects; ISR write clears bits 2:0 only; SPI per `spictrl.v` with an SD card image; 16-bit PCM fixed | 17e1791, 92f4bd4, 484a5c6, 1aa0e1e |
 | VEBRA | `--vebra` / `A2_VEBRA=1`: the board with the blit-0.1 bitstream (1 bpp screen, desktop, blitter in `$1B-$1D`, no audio), the engine shared with atari800 and VICE (`vebra_blit.c`); `examples/test_blit`; every `A2_VERA_X` / `--vera-X` also `A2_VEBRA_X` / `--vebra-X`, the SD card as `A2_VERA_SDCARD`, the debug variables prefixed | - |
+| VERAQD | `--veraqd` / `A2_VERAQD=1`: the board with the qd-0.1 bitstream (1 bpp screen, cursor, desktop, the QuickDraw engine in `$0D-$1D`, no audio), the engine shared with atari800 and VICE (`veraqd.c`, `veraqd_fw.h`, running the bitstream's firmware); `examples/test_qd`; window `VERAQD [A2]`; every `A2_VERA_X` / `--vera-X` also `A2_VERAQD_X` / `--veraqd-X`; `--vera-fw` | - |
 | AppleMouse II | `--mouse SLOT` / `A2_MOUSE=SLOT`: the AppleMouse II card (`mousecard.c`): slot ROM with the documented firmware entries and Apple's identification bytes, the commands run in the emulator, the position in the screen holes, interrupts (movement, button, vertical blank). The host mouse over the Apple window sets the position within the clamp window; a click in the VERA/VEBRA window captures the pointer (relative motion, 1 count per host pixel), **Alt+M** gives it back. Never in the VERA's slot (nor the Disk II's, the RAM card's, the SNES MAX's, the hard disk's or the IIe's slot 3): the emulator stops and says which slot is free. a2run: `--mouse SLOT` and the input events `mdx N`, `mdy N`, `mb 0|1`; `A2_MOUSELOG=1` traces the card; `examples/test_mouse` (`make test`, 37 checks); works with OpenGEOS (its Apple II driver) and Apple II DeskTop | |
 | RBL-A2 | `A2_VERA_CARD=rbl` / `--vera-card rbl`: VERA Module RBL-A2, the VERA + a Slinky RAM disk with a ProDOS slot ROM in one slot; `vera_detect()` maps its VERA in | a749511 |
 | VERA slot | Configurable slot (`A2_VERA_SLOT`, `--vera-slot`); runtime slot detection for programs, robust against the hard disk and the floating bus | cd7ba20, 2c17344, f96c473, 2517f88, 40c0870 |
-| Windows | Close from the X of either window; cursor hidden; window titles show the model, VERA window `VERA [A2]` (`VEBRA [A2]` with `--vebra`); `a2emu-vera-windows` places the windows of a2emu, VICE (`VERA [C64]`) and atari800 (`VERA [A8]`), or their `VEBRA [..]` | 0e12d91, cac8ca5, 494f8bd, 6a43b11, 94c3f19 |
-| Examples | `hello`, `fstest` (A2FS on a Disk II, no DOS), `memtest`, `sdtest`, `vera_demo`, `test_blit` (the VEBRA), `test_mouse` (the AppleMouse card); VERA_C64 test ports `test_font`, `test_scrolling`, `test_maze`, `test_fx`, `test_matrix`, `test_irq`; `ramworks` (aux banking + RAM2E); VERA stores without the NMOS dummy read | 52416cc, 91cbfa0, 9b9060c, 5d95fe0, eee485c, 4f65783, dc2772c, 578bd22, 1f8357b, 197860b, ed1ff1e, 7d7d653 |
+| Windows | Close from the X of either window; cursor hidden; window titles show the model, VERA window `VERA [A2]` (`VEBRA [A2]` with `--vebra`, `VERAQD [A2]` with `--veraqd`); `a2emu-vera-windows` places the windows of a2emu, VICE (`VERA [C64]`) and atari800 (`VERA [A8]`), or their `VEBRA [..]` / `VERAQD [..]` | 0e12d91, cac8ca5, 494f8bd, 6a43b11, 94c3f19 |
+| Examples | `hello`, `fstest` (A2FS on a Disk II, no DOS), `memtest`, `sdtest`, `vera_demo`, `test_blit` (the VEBRA), `test_qd` (the VERAQD), `test_mouse` (the AppleMouse card); VERA_C64 test ports `test_font`, `test_scrolling`, `test_maze`, `test_fx`, `test_matrix`, `test_irq`; `ramworks` (aux banking + RAM2E); VERA stores without the NMOS dummy read | 52416cc, 91cbfa0, 9b9060c, 5d95fe0, eee485c, 4f65783, dc2772c, 578bd22, 1f8357b, 197860b, ed1ff1e, 7d7d653 |
 | SD card | Image offsets are 64-bit: images over 2 GB work in the Windows build too (upstream's SD card is not taken: the one above has more commands, CRCs, Ncr/Nac, CMD25, read-only images) | 3bae7d4 |
 | Clock | No-Slot Clock (DS1216E) on the IIe for libvera's `plat_rtc`: runs with the machine, starts from the date saved by the last run (`A2_NSC_FILE`), never goes back; `A2_NSC=0` removes it | def0be6 |
 | Docs | Where the ROMs came from (and that downloading them needs the hardware); `PR#3` needs aux memory; this table | a41f1aa, 4b883c2 |

@@ -36,14 +36,20 @@ unsigned char vera_identify(vera_ident_t *id)
         id->iface = f[0];
         id->caps = f[1];
         id->nregs = f[2];
+    } else if (f[0] == 'Q' && f[1] == 'D' && f[2] == 'R' && f[3] == 'W') {
+        id->family = VERA_FAMILY_QD;
+        vera_dc_frame(61, f);
+        id->iface = f[0];
+        id->caps = f[1];
+        id->nregs = 0;
     } else if (id->major >= 47) {
         id->family = VERA_FAMILY_STOCK;
     }
     return id->family;
 }
 
-/* the slot scan of vera_detect() and vera_detect_blit(): blit = 0 takes a VERA (DCSEL 63 reads
-   'V' and a major >= 47), blit = 1 a VEBRA (DCSEL 62 reads 'BLIT') */
+/* the slot scan of vera_detect(), vera_detect_blit() and vera_detect_qd(): blit = 0 takes a VERA (DCSEL
+   63 reads 'V' and a major >= 47), blit = 1 a VEBRA (DCSEL 62 reads 'BLIT'), blit = 2 a VERAQD ('QDRW') */
 static unsigned char vera_scan(unsigned char blit, vera_ident_t *id)
 {
     unsigned char s, v, m;
@@ -83,7 +89,9 @@ static unsigned char vera_scan(unsigned char blit, vera_ident_t *id)
             /* the family, as the VEBRA's bitstream answers it, twice too */
             vera_ident_t i;
 
-            if (vera_identify(&i) != VERA_FAMILY_BLIT || vera_identify(&i) != VERA_FAMILY_BLIT) {
+            const unsigned char want = blit == 2 ? VERA_FAMILY_QD : VERA_FAMILY_BLIT;
+
+            if (vera_identify(&i) != want || vera_identify(&i) != want) {
                 vera = (volatile unsigned char *)0xC400;
                 vera_slot = 0;
                 continue;
@@ -108,6 +116,11 @@ unsigned char vera_detect(void)
 unsigned char vera_detect_blit(vera_ident_t *id)
 {
     return vera_scan(1, id);
+}
+
+unsigned char vera_detect_qd(vera_ident_t *id)
+{
+    return vera_scan(2, id);
 }
 
 void vera_wait_vsync(void)

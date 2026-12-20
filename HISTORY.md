@@ -4,6 +4,65 @@ Development log of this fork: what was done, why, how it was checked and what wa
 left out.  Newest first.  The README's "Changes from upstream" table is the short
 version; this file keeps the reasoning, the sources and the test evidence.
 
+## 2026-12-20 -- VERAQD (the VERA board with the QuickDraw engine bitstream)
+
+What: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the VERA of the card the
+VERAQD, as `-veraqd` does in atari800 and VICE: the board with the qd-0.1 bitstream
+(VERA_ATARI_PBI, `fpga-vera/qd-0.1`), a 640x480 1 bpp screen with a cursor and a QuickDraw
+engine.  Every option and variable of the VERA has the same name for it too.
+
+Why: the OpenGEOS port for the Atari draws through that engine, and the other two emulators
+of the family already had the board; the Apple II side should be able to run the same
+software and the same checks.
+
+How (`veracore.c`, `veraqd.c/.h`, `veraqd_fw.h`, `a2core.c`, `a2run.c`, `reinette.c`):
+
+- `veraqd.c/.h` and `veraqd_fw.h` are the atari800 files (and VICE's), only the license header
+  is new: the C model of the engine, running the firmware of the bitstream clock by clock on
+  the blitter of `vebra_blit.c`.  It works on the whole `video_ram[]` (no palette or sprite
+  RAM is shadowed), and its clock is `vera_clk_now`, the 25 MHz one the SPI already runs on:
+  the engine is brought up to now before every register access and at every line change
+  (`veraqd_run_beam`, as the VEBRA's blitter), and `vc_tick` runs it to the end of the step,
+  so BUSY, the answers, ISR bit 3 and the IRQ line are the engine's.
+- The registers as in `pbi_verax16.c` of atari800: DC_VIDEO is the output mode only (the
+  engine's `OUT VCTL` writes it); DCSEL 63 `'V',0,1,1`, 62 `'QDRW'`, 61 interface 1 /
+  capabilities `$FF`; ISR / IEN bit 3 with the read mask `$0B`; `$0D-$1D` are the engine
+  (`$1A` reads 0); FX reduced to FX_CTRL; no PSG / PCM.  `MONO_BOARD` (the VEBRA or the
+  VERAQD) replaces the VEBRA test where the two boards agree (no audio, no composite, no
+  field bit, VRAM zero at power-on, ISR bit 3 clears); the sprite step and the layer 0 setup
+  stay the VEBRA's.
+- The picture is `mono_video.v`: the bitmap from word `fb_base` (taken at the start of the
+  frame), two colours of 12-bit RGB, a 16x16 cursor over it with its image and mask taken at
+  every line.  It is made line by line when a line is over (`veraqd_render_line`, from
+  `render_line`), not by the layer renderer, so the `fast` and `exact` renderers give the
+  same picture (checked: identical PNGs).  Video off (any mode but VGA) is the blue screen.
+- The board is exclusive: `vc_set_veraqd(1)` clears the VEBRA and vice versa; the last one
+  wins.  `vc_getenv` reads `A2_VERAQD_<X>` first, then `A2_VEBRA_<X>`, then `A2_VERA_<X>`;
+  an option unsets the aliases, so it wins.  The firmware can be changed with
+  `--vera-fw FILE` / `A2_VERA_FW` (the hex file of `tools/qdasm.py`; a file that cannot be
+  read gives a message and the built-in one is used).
+- Window `VERAQD [A2]`; `scripts/a2emu-vera-windows` matches it with the other two titles;
+  no audio stream is opened (as with the VEBRA).
+- `examples/vera`: `vera_detect_qd()`, `VERA_FAMILY_QD`, and `vera_identify()` knows `'QDRW'`.
+- `examples/test_qd`: the Apple II counterpart of the C64 program of the VICE check (OpenGEOS
+  `tests/vice_veraqd_prg.c`): discovery, the desktop, the engine commands read back through the
+  VRAM or as answers, pictures (record, erase, run again, the record that does not fit), the
+  interrupt bit, then a scene (colours, rectangles, the cursor shape) whose window is checked
+  pixel by pixel by `check_shot.py`.
+
+Checked: `examples/test_qd` `make test`: 34 checks and 10 on the picture, on `iie` and `iiee`
+(the same picture with the `fast` and the `exact` renderer; `--veraqd-slot 5`,
+`A2_VERAQD=1 A2_VERAQD_SLOT=5` and `--vera-fw` with the bitstream's hex file all give 34);
+`examples/test_blit` (VEBRA) 86 of 86 and its picture byte by byte the one of the previous
+a2run; eight examples of the plain VERA (`test_font`, `test_fx`, `test_irq`, `test_matrix`,
+`test_maze`, `test_scrolling`, `vera_demo`, `memtest`): screenshot and text identical to the
+previous a2run; the SDL window of a2emu opens as `VERAQD [A2]` (640x480).  The engine against
+the real bitstream is the atari800 test's work (the same model).
+
+Left out: the `ii+` model does not boot the `mkimage` disks here (`test_blit` too, before this
+change), so `test_qd` was run on `iie` and `iiee`; no audio hint or settings dialog (a2emu has
+none for the board).
+
 ## 2026-12-18 -- the AppleMouse II card (`--mouse SLOT`)
 
 What: `a2emu --mouse SLOT` / `A2_MOUSE=SLOT` (`a2run --mouse SLOT`) puts an AppleMouse II card in a slot, so programs

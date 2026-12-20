@@ -122,13 +122,14 @@ unsigned char vera_detect(void);
 #define VERA_FAMILY_NONE   0            /* no VERA, or one without DCSEL 63 */
 #define VERA_FAMILY_STOCK  1            /* 47.x / 48.x firmware */
 #define VERA_FAMILY_BLIT   2            /* blit bitstream */
+#define VERA_FAMILY_QD     3            /* qd bitstream: the VERAQD */
 
 typedef struct {
     unsigned char family;               /* VERA_FAMILY_* */
     unsigned char major, minor, build;  /* release of the bitstream (DCSEL 63) */
-    unsigned char iface;                /* blit: version of the blitter interface */
-    unsigned char caps;                 /* blit: capabilities */
-    unsigned char nregs;                /* blit: number of blitter registers */
+    unsigned char iface;                /* blit, qd: version of the interface */
+    unsigned char caps;                 /* blit, qd: capabilities */
+    unsigned char nregs;                /* blit: number of blitter registers (qd: 0) */
 } vera_ident_t;
 
 /* Which bitstream the card at `vera` has (vera_detect() / vera_detect_blit() found it first).
@@ -141,6 +142,13 @@ void vera_dc_frame(unsigned char dcsel, unsigned char *out);
 /* Like vera_detect(), for the VEBRA: the slot of the card whose family is 'BLIT', 0 if none.
  * Fills *id when found. */
 unsigned char vera_detect_blit(vera_ident_t *id);
+
+/* The same for the VERAQD (Versatile ... the qd-0.1 bitstream: a QuickDraw engine, a processor that runs
+ * QuickDraw from the commands written to $0D, a 640 x 480 1 bpp screen with a 16 x 16 cursor, no audio):
+ * 'V', 0, 1, 1 in DCSEL 63, 'QDRW' in DCSEL 62, the interface, the capabilities, 0, 0 in DCSEL 61.  The
+ * registers: QD_FIFO $0D (write a command byte, read an answer byte), QD_STATUS $0E, QD_FREE $0F,
+ * QD_RCOUNT $10, the cursor $15-$19 (Documentation/VERA-QD-0.1-Programmers-Reference.md of VERA_ATARI_PBI). */
+unsigned char vera_detect_qd(vera_ident_t *id);
 
 /* Wait for the start of the next VERA frame (polls ISR VSYNC, no IRQ needed). */
 void vera_wait_vsync(void);

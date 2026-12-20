@@ -2,8 +2,8 @@
 # a2emu-vera-windows: place an emulator's windows with the window manager (wmctrl),
 # never overlapping: the emulator TOP-LEFT, VERA BOTTOM-RIGHT of a display.  Works
 # for every emulator with a VERA window titled "VERA [<machine>]": a2emu ("VERA [A2]"),
-# VICE ("VERA [C64]"), atari800 ("VERA [A8]"), or "VEBRA [<machine>]" when the board is the
-# VEBRA (a2emu --vebra, VICE -vebra, atari800 -vebra).
+# VICE ("VERA [C64]"), atari800 ("VERA [A8]"), or "VEBRA [<machine>]" / "VERAQD [<machine>]" when the
+# board is the VEBRA (a2emu --vebra, VICE -vebra, atari800 -vebra) or the VERAQD (--veraqd, -veraqd).
 #
 # Usage: a2emu-vera-windows [--pid PID] [--left] [--timeout SECONDS] [--print]
 #                           [--main TITLE] [--vera TITLE]
@@ -11,7 +11,7 @@
 #   --left     the display at x = 0 instead of the primary one
 #   --timeout  how long to wait for both windows (default 10 s)
 #   --print    only print where the windows would go
-#   --vera     VERA window title substring (default "VERA [" or "VEBRA [", any machine);
+#   --vera     VERA window title substring (default "VERA [", "VEBRA [" or "VERAQD [", any machine);
 #              several alternatives are separated by |
 #   --main     emulator window title substring (default: the other window of the
 #              process that owns the VERA window)
@@ -23,7 +23,7 @@
 
 PID=
 MAIN=
-VTITLE="VERA [|VEBRA ["
+VTITLE="VERA [|VEBRA [|VERAQD ["
 PRINT=0
 LEFT=0
 TIMEOUT=10

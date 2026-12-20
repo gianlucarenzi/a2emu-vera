@@ -1,6 +1,6 @@
 # Apple II + VERA emulator.  make            -> native (needs SDL2)
 #                            make windows    -> a2emu.exe via MXE (static SDL2)
-SRC    = reinette.c a2core.c puce6502.c veracore.c vebra_blit.c sdcard.c mousecard.c
+SRC    = reinette.c a2core.c puce6502.c veracore.c vebra_blit.c veraqd.c sdcard.c mousecard.c
 CFLAGS = -O2 -Wall -std=gnu17 -I.
 CXXFLAGS = -O2 -Wall -std=c++17 -I.
 
@@ -14,13 +14,13 @@ ymfm_opm.o: extern/ymfm/ymfm_opm.cpp $(YM_HDR)
 	$(CXX) $(CXXFLAGS) -w -c -o $@ $<
 
 RBL_HDR = rbla2/a2_slinky.h rbla2/prodos_format.h rbla2/slinky_rom.h
-a2emu: $(SRC) a2core.h veracore.h vebra_blit.h ym2151.h sdcard.h mousecard.h $(RBL_HDR) $(YM_OBJ)
-	$(CC) $(CFLAGS) -c reinette.c a2core.c puce6502.c veracore.c vebra_blit.c sdcard.c mousecard.c `pkg-config --cflags sdl2`
-	$(CXX) -o $@ reinette.o a2core.o puce6502.o veracore.o vebra_blit.o sdcard.o mousecard.o $(YM_OBJ) `pkg-config --libs sdl2` -lm
+a2emu: $(SRC) a2core.h veracore.h vebra_blit.h veraqd.h veraqd_fw.h ym2151.h sdcard.h mousecard.h $(RBL_HDR) $(YM_OBJ)
+	$(CC) $(CFLAGS) -c reinette.c a2core.c puce6502.c veracore.c vebra_blit.c veraqd.c sdcard.c mousecard.c `pkg-config --cflags sdl2`
+	$(CXX) -o $@ reinette.o a2core.o puce6502.o veracore.o vebra_blit.o veraqd.o sdcard.o mousecard.o $(YM_OBJ) `pkg-config --libs sdl2` -lm
 
 # headless runner for the test gates: no SDL
-CORE   = a2core.c puce6502.c veracore.c vebra_blit.c sdcard.c mousecard.c
-a2run: a2run.c a2run_audio.c a2run_audio.h a2run_input.c a2run_input.h $(CORE) a2core.h veracore.h vebra_blit.h ym2151.h mousecard.h $(RBL_HDR) $(YM_OBJ)
+CORE   = a2core.c puce6502.c veracore.c vebra_blit.c veraqd.c sdcard.c mousecard.c
+a2run: a2run.c a2run_audio.c a2run_audio.h a2run_input.c a2run_input.h $(CORE) a2core.h veracore.h vebra_blit.h veraqd.h veraqd_fw.h ym2151.h mousecard.h $(RBL_HDR) $(YM_OBJ)
 	$(CC) $(CFLAGS) -o $@ a2run.c a2run_audio.c a2run_input.c $(CORE) $(YM_OBJ) -lstdc++ -lm
 
 MXE    = /opt/mxe/usr/bin/x86_64-w64-mingw32.static

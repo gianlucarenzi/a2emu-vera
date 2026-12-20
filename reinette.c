@@ -87,7 +87,7 @@ static SDL_AudioDeviceID veraAudio;
 static void vera_audio_open(void) {
 	SDL_AudioSpec want = { 48828, AUDIO_S16SYS, 2, 0, 1024, 0, 0, NULL, NULL };
 	SDL_AudioSpec have;
-	if (vc_is_vebra() && !g_ym_enabled) return;                                // the VEBRA has no audio: no stream
+	if (vc_is_mono_board() && !g_ym_enabled) return;                           // the VEBRA and the VERAQD have no audio: no stream
 	veraAudio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
 	if (veraAudio && getenv("A2_FPS"))
 		fprintf(stderr, "a2emu: card audio %d Hz %d ch fmt %04X (asked 48828 Hz)\n", have.freq, have.channels, have.format);
@@ -201,12 +201,14 @@ static void unset_env(const char *name) {
 }
 
 /* An option sets the variable and wins over the environment: for A2_VERA_<X> that includes
-   A2_VEBRA_<X>, its alias, which would otherwise win over it (veracore.h vc_getenv). */
+   A2_VEBRA_<X> and A2_VERAQD_<X>, its aliases, which would otherwise win over it (veracore.h vc_getenv). */
 static void set_opt_env(const char *name, const char *val) {
 	set_env(name, val);
 	if (!strncmp(name, "A2_VERA_", 8)) {
 		char alias[64];
 		snprintf(alias, sizeof alias, "A2_VEBRA_%s", name + 8);
+		unset_env(alias);
+		snprintf(alias, sizeof alias, "A2_VERAQD_%s", name + 8);
 		unset_env(alias);
 	}
 }
@@ -222,8 +224,10 @@ static int parse_options(int argc, char *argv[]) {
 		{ "--ram2e-nvm",     "A2_RAM2E_NVM",     1, "file for the RAM2E's saved settings" },
 		{ "--sdcard",        "A2_VERA_SDCARD",   1, "raw image in the VERA SD slot (also --vera-sdcard; older name A2_SDCARD)" },
 		{ "--wav",           "A2_WAV",           1, "record the card's stereo audio" },
-		{ "--ym",            "A2_YM",            2, "the YM2151 at VERA base + $20 (default on; off on the RBL-A2 and the VEBRA)" },
+		{ "--ym",            "A2_YM",            2, "the YM2151 at VERA base + $20 (default on; off on the RBL-A2, the VEBRA and the VERAQD)" },
 		{ "--vebra",         "A2_VEBRA",         0, "the VEBRA board: VERA with the blit-0.1 bitstream (1 bpp screen, blitter, no audio)" },
+		{ "--veraqd",        "A2_VERAQD",        0, "the VERAQD board: VERA with the qd-0.1 bitstream (1 bpp screen, cursor, QuickDraw engine, no audio)" },
+		{ "--vera-fw",       "A2_VERA_FW",       1, "firmware of the QuickDraw engine of the VERAQD: the hex file of tools/qdasm.py (the one of the bitstream is built in)" },
 		{ "--vera-slot",     "A2_VERA_SLOT",     1, "VERA card slot 1-7 (default 4)" },
 		{ "--vera-irq",      "A2_VERA_IRQ",      2, "VERA IRQ -> /IRQ (default on)" },
 		{ "--vera-card",     "A2_VERA_CARD",     1, "a2vera (default) | rbl" },
@@ -240,6 +244,8 @@ static int parse_options(int argc, char *argv[]) {
 		char alias[64];
 		if (!strncmp(a, "--vebra-", 8) && strlen(a) < sizeof alias - 3)         /* --vebra-X is --vera-X */
 			{ snprintf(alias, sizeof alias, "--vera-%s", a + 8); a = alias; }
+		else if (!strncmp(a, "--veraqd-", 9) && strlen(a) < sizeof alias - 3)   /* --veraqd-X is --vera-X */
+			{ snprintf(alias, sizeof alias, "--vera-%s", a + 9); a = alias; }
 		if (!strcmp(a, "--vera-sdcard")) a = "--sdcard";
 		if (!strcmp(a, "--no-speaker")) { set_env("A2_SPEAKER", "0"); continue; }
 		if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
@@ -248,8 +254,9 @@ static int parse_options(int argc, char *argv[]) {
 				printf("  %-15s %-6s %s (%s)\n", opts[k].opt,
 				       opts[k].arg == 2 ? "on|off" : opts[k].arg ? "ARG" : "", opts[k].help, opts[k].env);
 			printf("  %-15s %-6s no speaker stream (A2_SPEAKER=0)\n", "--no-speaker", "");
-			printf("As in atari800 and VICE, each VERA option --vera-X is also --vebra-X, and each variable A2_VERA_X\n"
-			       "is also A2_VEBRA_X (the same one: the VEBRA name wins if both are set; an option wins over both).\n");
+			printf("As in atari800 and VICE, each VERA option --vera-X is also --vebra-X and --veraqd-X, and each variable A2_VERA_X\n"
+			       "is also A2_VEBRA_X and A2_VERAQD_X (the same one: the VERAQD name wins if several are set, then the VEBRA one;\n"
+			       "an option wins over all). A board is the VERA, the VEBRA or the VERAQD.\n");
 			exit(0);
 		}
 		size_t k;
@@ -300,7 +307,7 @@ int main(int argc, char *argv[]) {
 	a2_speaker_hook = sdl_playSound;                                              // frontend hooks into a2core
 	a2_title_hook   = sdl_title;
 	vera_bus_init();                                                              // g_vera up, responds at $C400-$C41F
-	const char   *vera_title = vc_is_vebra() ? "VEBRA [A2]" : "VERA [A2]";
+	const char   *vera_title = vc_is_veraqd() ? "VERAQD [A2]" : vc_is_vebra() ? "VEBRA [A2]" : "VERA [A2]";
 	bool          mouse_grab = false;                                             // the pointer is captured in the VERA window (AppleMouse card)
 	SDL_Window   *vwdo = SDL_CreateWindow(vera_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_SHOWN);
 	/* the GPU scales and shows it; the software renderer only if there is none */
@@ -326,7 +333,7 @@ int main(int argc, char *argv[]) {
 		audioDevice = SDL_OpenAudioDevice(NULL, 0, &desired, NULL, SDL_FALSE);    // get the audio device ID
 		SDL_PauseAudioDevice(audioDevice, muted);                                 // unmute it (muted is false)
 	}
-	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, vc_is_vebra() ? "A2VEBRA: YM2151 (stereo)" : "A2VERA: VERA PSG + YM2151 (stereo)");
+	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, vc_is_veraqd() ? "A2VERAQD: YM2151 (stereo)" : vc_is_vebra() ? "A2VEBRA: YM2151 (stereo)" : "A2VERA: VERA PSG + YM2151 (stereo)");
 	vera_audio_open();                                                            // E9: the VERA PSG + PCM
 	wav_open();                                                                   // A2_WAV=FILE
 	uint8_t volume = 4;
