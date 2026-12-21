@@ -118,13 +118,23 @@ int main(void)
     /* INITMOUSE, SETMOUSE */
     check("INITMOUSE ok", fw(INITMOUSE, 0) == 0);
     read_mouse();
-    check("after INITMOUSE: 0,0", px() == 0 && py() == 0);
-    check("after INITMOUSE: status 0", status() == 0);
+    check("INIT 0,0", px() == 0 && py() == 0);
+    check("INIT status 0", status() == 0);
+
+    /* Direct PIA access: only with the real EPROM (its $Cn00 starts with BIT $FF58, not the stub's RTS). */
+    if (rom[0] != 0x60) {                               /* the real PIA: write/read port A and CRA */
+        volatile unsigned char *p = (volatile unsigned char *)(0xC080 + 16 * mf_slot);
+        unsigned char c = p[1], o = p[0], t;
+        p[0] = 0xA5; t = p[0];
+        p[1] = (unsigned char)(c ^ 0x20);
+        check("PIA write", t == 0xA5 && (p[1] & 0x3F) == ((c ^ 0x20) & 0x3F));
+        p[1] = c; p[0] = o;
+    }
     check("SETMOUSE 1 ok", fw(SETMOUSE, 1) == 0);
     check("mode hole", HOLE(MD) == 1);
     check("SETMOUSE $10 error", fw(SETMOUSE, 0x10) == 1);
     check("mode kept", HOLE(MD) == 1);
-    check("SERVEMOUSE without interrupt: error", fw(SERVEMOUSE, 0) == 1);
+    check("SERVEMOUSE idle", fw(SERVEMOUSE, 0) == 1);
 
     /* clamps and position */
     clamp(0, 0, 639);
@@ -134,9 +144,10 @@ int main(void)
     check("POSMOUSE 320,240", px() == 320 && py() == 240);
     set_pos(5000, -7);
     read_mouse();
-    check("POSMOUSE clamps: 639,0", px() == 639 && py() == 0);
+    check("POSMOUSE clamps", px() == 639 && py() == 0);
     fw(HOMEMOUSE, 0);
-    check("HOMEMOUSE: the minimum", px() == 0 && py() == 0);
+    read_mouse();                                               /* the real firmware leaves the holes to READMOUSE */
+    check("HOMEMOUSE min", px() == 0 && py() == 0);
     fw(CLEARMOUSE, 0);
     check("CLEARMOUSE: 0,0", px() == 0 && py() == 0);
     set_pos(320, 240);
@@ -157,7 +168,7 @@ int main(void)
 
     /* the button */
     check("button down", wait_status(0x80, 0x80));
-    check("button: not yet 'was down'", (status() & 0x40) == 0);
+    check("not yet was down", (status() & 0x40) == 0);
     read_mouse();
     check("button held: was down", (status() & 0xC0) == 0xC0);
     check("button up", wait_status(0x80, 0));
@@ -188,7 +199,7 @@ int main(void)
     c = mirq_count;
     check("button up interrupt", wait_irq(c));
     irq_off();
-    check("SERVEMOUSE after the service: error", fw(SERVEMOUSE, 0) == 1);
+    check("SERVEMOUSE done", fw(SERVEMOUSE, 0) == 1);
 
     /* off: the host motion is dropped; on: it counts again */
     fw(SETMOUSE, 0);

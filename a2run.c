@@ -66,6 +66,8 @@
  *     --snesmax SLOT        SNES MAX card in SLOT (1-7; default: env A2_SNESMAX, else none)
  *     --mouse SLOT          AppleMouse II card in SLOT (1-7; default: env A2_MOUSE, else none); moved by the
  *                           input events mdx, mdy, mb (a2run_input.c)
+ *     --mouse-rom FILE      the Apple Mouse card EPROM (2048 bytes, 342-0270); default: env A2_MOUSE_ROM,
+ *                           else a 342-0270 file in the rom directory; without it the built-in firmware stub is used
  *     --text                print the Apple text page 1 at exit
  *     --no-writeback        never write floppy changes back to the image files
  *     --wav FILE            the VERA PSG + PCM mix as a WAV (48,828 Hz stereo 16-bit; E9,
@@ -245,6 +247,7 @@ int main(int argc, char **argv) {
 	const char *hd = NULL, *sdcard = NULL; int writeback = 1;
 	const char *disk1 = NULL, *disk2 = NULL, *xmem_img = NULL, *xmem_dump = NULL;
 	const char *vera_card = NULL, *rbl_img = NULL, *rbl_dump = NULL, *vera_renderer = NULL;
+	const char *mouse_rom = NULL;
 	int vebra = 0, veraqd = 0;
 	const char *vera_fw = NULL;
 	const char *shot_exit = NULL, *keys = NULL, *loads[32]; int nloads = 0;
@@ -308,6 +311,7 @@ int main(int argc, char **argv) {
 		else if (!strcmp(a, "--input"))       input = ARG;
 		else if (!strcmp(a, "--snesmax"))     snesmax = atoi(ARG);
 		else if (!strcmp(a, "--mouse"))       mouse = atoi(ARG);
+		else if (!strcmp(a, "--mouse-rom"))   mouse_rom = ARG;
 		else if (!strcmp(a, "--quiet"))       quiet = 1;
 		else if (!strcmp(a, "--ym"))          { const char *m = ARG; ym_opt = !strcmp(m, "on") ? 1 : !strcmp(m, "off") ? 0 : -2;
 		                                        if (ym_opt == -2) { fprintf(stderr, "a2run: --ym on|off\n"); return 2; } }
@@ -326,6 +330,8 @@ int main(int argc, char **argv) {
 
 	crc_init();
 	if (!read_rom(romdir, "appleII+.rom", rom, ROMSIZE) || !read_rom(romdir, "diskII.rom", sl6, SL6SIZE)) return 2;
+	if (mouse_rom) setenv("A2_MOUSE_ROM", mouse_rom, 1);
+	mouse_set_rom_dir(romdir);
 
 	if (model && !a2_load_iie_roms(romdir, model == 2)) {
 		fprintf(stderr, "a2run: IIe ROMs not found in %s (342-030x / 342-013x)\n", romdir); return 2; }

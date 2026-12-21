@@ -4,6 +4,36 @@ Development log of this fork: what was done, why, how it was checked and what wa
 left out.  Newest first.  The README's "Changes from upstream" table is the short
 version; this file keeps the reasoning, the sources and the test evidence.
 
+## 2026-12-21 -- AppleMouse II: real EPROM, 6821 PIA and 68705 model
+
+What: `--mouse SLOT` now models the Apple II Mouse Interface card at the register level when the Apple EPROM
+342-0270 is present (`--mouse-rom FILE` / `A2_MOUSE_ROM`, or a 342-0270 file in `rom/`): the 6502 firmware runs from
+the card's 2 KB banked slot ROM, the 6821 PIA at `$C0n0-$C0n3` is real (port A, control A, port B, control B; PIA
+registers can be read and written directly), PIA port B bits 1-3 select the ROM page and bits 4-7 carry the 68705
+handshake, and an MC68705 model answers the command protocol (SETMOUSE, READMOUSE, SERVEMOUSE, CLEARMOUSE, POSMOUSE,
+CLAMPMOUSE, HOMEMOUSE, INITMOUSE, TIMEMOUSE, RDMEMMOUSE, the clamp read-back of the Mouse technical notes).
+
+Why: software that talks to the card's PIA directly did not work with the 256-byte stub; with the real firmware the
+card behaves as on hardware and the existing firmware-level programs keep working. The EPROM is Apple copyright: it is
+not included, the user supplies it; without it the stub remains as fallback.
+
+How (`mousecard.c/.h`, `a2run.c`, `reinette.c`): the PIA and 68705 model follows the MIT-licensed Mouse Interface
+emulation of Thorsten Brehm and Oliver Schmidt (`oliverschmidt/mouse-interface`), with the notice in `mousecard.c`.
+PIA port B writes trigger the 68705 state machine and the bank change (`g_mouse_rom` + `fetchSyncCx` remaps the slot
+ROM page). The 68705 keeps the mouse position and clamps, the status/interrupt bits and the handshake; the vertical
+blank interrupt is the emulator 60 Hz clock (50 Hz with TIMEMOUSE). `SETMOUSE` clears pending interrupt causes of the
+sources it switches off. Host motion and button still update the card only while the software has it on. The mouse
+ROM directory comes from the frontend (`mouse_set_rom_dir`), with `A2_MOUSE_ROM` winning; `--mouse-rom` in a2emu and
+a2run. Invalid or missing EPROM leaves the stub. In `examples/test_mouse`: `HOMEMOUSE` is followed by `READMOUSE` (the
+real firmware leaves the screen holes to READMOUSE; the stub still passes), and a direct PIA write/read check is
+added when the EPROM is present; five check names were shortened so the cc65 program stays under 5,888 bytes (the
+bundled loader did not load the 24th sector in the test).
+
+Checked: `examples/test_mouse` `make test`: 38 checks, 0 fail with the EPROM (from `rom/Mouse - 342-0270-C - 2716.bin`);
+37 checks, 0 fail with the stub (`A2_MOUSE_ROM=/nonexistent`). `a2emu` and `a2run` build without warnings.
+Left out: the 68705 quadrature/photo-interrupter signals are modelled at the command/handshake level, not the 68705
+CPU itself; the Apple EPROM is not distributed; a2emu SDL mouse path was not exercised interactively.
+
 ## 2026-12-20 -- VERAQD (the VERA board with the QuickDraw engine bitstream)
 
 What: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the VERA of the card the

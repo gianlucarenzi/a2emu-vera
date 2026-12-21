@@ -235,6 +235,7 @@ static int parse_options(int argc, char *argv[]) {
 		{ "--xmem",          "A2_XMEM",          1, "RAM card: KB[,slot] (slot default 5)" },
 		{ "--snesmax",       "A2_SNESMAX",       1, "SNES MAX card slot" },
 		{ "--mouse",         "A2_MOUSE",         1, "AppleMouse II card slot 1-7 (a click in the VERA window captures the pointer, Alt+M gives it back)" },
+		{ "--mouse-rom",     "A2_MOUSE_ROM",     1, "Apple Mouse card EPROM (2048 bytes, 342-0270); default: a 342-0270 file in rom/, else the built-in firmware stub" },
 		{ "--warp",          "A2_WARP",          0, "start in warp" },
 		{ "--fps",           "A2_FPS",           0, "print the emulated clock and frame rate" },
 	};
@@ -441,6 +442,7 @@ int main(int argc, char *argv[]) {
 
 	SDL_Surface *tmpSurface;
 	workDir[workDirSize] = 0;
+	{ char rd[1100]; snprintf(rd, sizeof rd, "%.*srom", workDirSize, workDir); mouse_set_rom_dir(rd); }
 	tmpSurface = SDL_LoadBMP(strncat(workDir, "assets/font-normal.bmp", 23));     // load the normal font
 	SDL_Texture *normCharTexture = SDL_CreateTextureFromSurface(rdr, tmpSurface);
 	SDL_FreeSurface(tmpSurface);
