@@ -1,14 +1,16 @@
 /* ym2151.h -- the A2VERA's YM2151 (OPM), plan E14.
  *
- * The A2VERA keeps the X16 register layout: the YM sits right after the VERA's
- * 32 registers, so at $Cn20 (address) / $Cn21 (data; read = status, bit 7 busy,
- * bits 0-1 timer A/B overflow).  Clock 3,579,545 Hz as on the X16.
+ * The YM2151 is not in the VERA's Cx register window: it lives in the slot's
+ * /DEVICE SELECT space at $C0n0 (register select) / $C0n1 (data write; read =
+ * status, bit 7 busy, bits 0-1 timer A/B overflow), i.e. $C0A0/$C0A1 in slot 2
+ * and $C0C0/$C0C1 in slot 4.  Clock 3,579,545 Hz as on the X16.
  *
  * Time is the CPU cycle counter (`ticks`): the busy flag lasts 64 YM clocks
  * (~18 CPU cycles) after a data write, the timers count in YM clocks, and the
  * audio is generated lazily (one sample = 64 YM clocks, 55,930 Hz) only while a
- * consumer is attached (ym_audio_on).  A data write while busy is dropped and
- * counted (g_ym_busy_writes) with a stderr warning, like x16emu does.
+ * consumer is attached (ym_audio_on).  A data write while busy is still applied
+ * (as AppleWin's VERAYM::WriteData does) and only counted (g_ym_busy_writes);
+ * the BUSY bit is still reported on status reads.
  *
  * Env: A2_YM=0 removes the chip (an A2VERA without the FM part).
  * ymfm (BSD-3, extern/ymfm) is the core x16emu uses. */

@@ -108,11 +108,12 @@ void ym_write(int reg, uint8_t value) {
 	if (!(reg & 1)) { latch = value; return; }
 	gen_to_now();                                       /* the write lands at this sample */
 	chip.sync();
-	if (chip.ymfm_is_busy()) {
-		g_ym_busy_writes++;
-		fprintf(stderr, "YM2151 write received while busy (reg $%02X = $%02X)\n", latch, value);
-		return;
-	}
+	/* Count (but do not drop) a write that lands during BUSY.  The A2VERA ports
+	   -- and the AppleWin VERACard they were validated on -- burst register
+	   writes without polling BUSY, and VERAYM::WriteData applies every one.  The
+	   chip's own ymfm core accepts them; dropping them here lost half of the
+	   music stream (e.g. cx16-othello).  BUSY still shows up on status reads. */
+	if (chip.ymfm_is_busy()) g_ym_busy_writes++;
 	g_ym_writes++;
 	if (logf) fprintf(logf, "%ld %02x %02x\n", log_frame, latch, value);
 	chip.write(latch, value);

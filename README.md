@@ -1,6 +1,6 @@
 # a2emu — Apple II + A2VERA emulator
 
-Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG and the YM2151 at VERA base + $20.
+Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG and the YM2151 at the slot's /DEVICE SELECT ($C0n0/$C0n1).
 
 - `make` builds `a2emu` (SDL2 window + audio) and `a2run` (headless test runner); `make windows` builds `a2emu.exe`.
 - Put the Apple ROMs in `rom/` (`appleII+.rom`, `diskII.rom`, IIe 342-0135/0134 or 342-0303/0304, IIe video ROM 342-0133 or 342-0265 for lowercase/80 columns); they are not included.
@@ -119,7 +119,7 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   third and reads it back, then checks it from the host) use the SDK from this tree.
 - The header of `a2run.c` lists the headless options (`--model`, `--aux`, `--hd`, `--frames`, `--keys`,
   `--input`, `--wav`, `--ymlog`, `--ym off`, ...).
-- YM2151 at VERA base + $20 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off; with `--vebra` or `--veraqd`, the boards without audio, it is off too.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
+- YM2151 at the slot's /DEVICE SELECT $C0n0/$C0n1 on the A2VERA (`--ym off` / `A2_YM=0` removes it).  The RBL-A2 has none (its slot ROM answers `$Cn20-$CnFF`): with `--vera-card rbl` it is off; with `--vebra` or `--veraqd`, the boards without audio, it is off too.  YM2151 core: ymfm (BSD-3, `extern/ymfm`).
 
 ## Changes from upstream
 
