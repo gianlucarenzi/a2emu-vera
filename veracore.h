@@ -75,7 +75,7 @@ void vc_init(vc_t *v);
 void vc_set_vebra(int on);
 int  vc_is_vebra(void);
 
-/* VERAQD: the same board with the qd-0.1 bitstream (veraqd.h): for the software a VERA with a fixed
+/* VERAQD: the same board with the qd bitstream (veraqd.h): for the software a VERA with a fixed
  * 640 x 480 1 bpp screen and a 16 x 16 cursor, a desktop painted at power-on and a QuickDraw engine,
  * a small processor that runs QuickDraw from the commands written to $0D (where the VERA has the
  * layer 0 registers), no layers, sprites, palette, audio or FX but FX_CTRL.  vc_set_veraqd() chooses

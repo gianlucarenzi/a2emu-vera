@@ -58,8 +58,8 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   Registers: `VERA-BLIT-0.1-Programmers-Reference.md` of VERA_ATARI_PBI.  `examples/test_blit` (`make test`) is its
   86-check test, run from a Disk II as the Atari one is; `examples/vera`'s `vera_detect_blit()` finds the card
   (`vera_detect()` takes only a VERA, major >= 47).
-- VERAQD: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the board the VERAQD: the VERA board with the qd-0.1
-  bitstream (VERA_ATARI_PBI, `fpga-vera/qd-0.1`), as `-veraqd` in atari800 and VICE.  For the software it is a VERA with a
+- VERAQD: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the board the VERAQD: the VERA board with the qd
+  bitstream (VERA_ATARI_PBI, `fpga-vera/qd`), as `-veraqd` in atari800 and VICE.  For the software it is a VERA with a
   fixed 640x480 1 bpp screen (two colours, `VIDEO_COLORS`), a 16x16 cursor drawn by the video logic, a gray desktop
   painted after power-on, and a QuickDraw engine in the registers `$0D-$1D`: a small processor that runs QuickDraw from the
   command bytes written to `QD_FIFO` (`$0D`: rectangles, ovals, polygons, arcs, lines, text, clipping, `CopyBits`,
@@ -67,10 +67,10 @@ Reinette II plus (Apple ][+ / IIe, 65C02) with an A2VERA card: VERA video, PSG a
   bit 3 = the engine is idle (or ran the IRQ command).  No audio, no layers, sprites or palette, no FX but FX_CTRL.  The
   engine is `veraqd.c` / `veraqd_fw.h`, the same files as in atari800 and VICE: the C model runs the real firmware of the
   bitstream (`veraqd_fw.h`, or a hex file of `tools/qdasm.py` with `--vera-fw FILE` / `A2_VERA_FW`) clock by clock, on the
-  blitter of `vebra_blit.c`, so the results and the clocks are the engine's.  DCSEL 63 reads `'V',0,1,1`, DCSEL 62
+  blitter of `vebra_blit.c`, so the results and the clocks are the engine's.  DCSEL 63 reads `'V',0,2,0`, DCSEL 62
   `'QDRW'`, DCSEL 61 interface 1 / capabilities `$FF`.  The VERA window is titled `VERAQD [A2]`.  A board is the VERA, the
   VEBRA or the VERAQD (the one set last wins; `--vebra --veraqd` is the VERAQD).  Registers:
-  `VERA-QD-0.1-Programmers-Reference.md` of VERA_ATARI_PBI; `examples/test_qd` (`make test`: 34 checks run from a Disk II,
+  `VERA-QD-Programmers-Reference.md` of VERA_ATARI_PBI; `examples/test_qd` (`make test`: 34 checks run from a Disk II,
   and 10 on the picture of the window) and `vera_detect_qd()` of `examples/vera`.
 - Variables: as in atari800 (`VEBRA_X` for `VERAX16_X`) and VICE (`-vebrabase` for `-verabase`), every `A2_VERA_X` is
   also `A2_VEBRA_X` and `A2_VERAQD_X`, and every `--vera-X` also `--vebra-X` and `--veraqd-X`: the same setting, so
@@ -137,7 +137,7 @@ What this fork (github.com/gianlucarenzi/a2emu-vera) adds to sandlbn/a2emu-vera 
 | Disk II | Timed disk model: a write starts on the next nibble, not the one just read | 7943cab |
 | VERA | Line buffers, SCANLINE, VSTART and sprite timing per the 48.0.1 HDL; audio on VERA time, IRQ per instruction, mid-line raster effects; ISR write clears bits 2:0 only; SPI per `spictrl.v` with an SD card image; 16-bit PCM fixed | 17e1791, 92f4bd4, 484a5c6, 1aa0e1e |
 | VEBRA | `--vebra` / `A2_VEBRA=1`: the board with the blit-0.1 bitstream (1 bpp screen, desktop, blitter in `$1B-$1D`, no audio), the engine shared with atari800 and VICE (`vebra_blit.c`); `examples/test_blit`; every `A2_VERA_X` / `--vera-X` also `A2_VEBRA_X` / `--vebra-X`, the SD card as `A2_VERA_SDCARD`, the debug variables prefixed | - |
-| VERAQD | `--veraqd` / `A2_VERAQD=1`: the board with the qd-0.1 bitstream (1 bpp screen, cursor, desktop, the QuickDraw engine in `$0D-$1D`, no audio), the engine shared with atari800 and VICE (`veraqd.c`, `veraqd_fw.h`, running the bitstream's firmware); `examples/test_qd`; window `VERAQD [A2]`; every `A2_VERA_X` / `--vera-X` also `A2_VERAQD_X` / `--veraqd-X`; `--vera-fw` | - |
+| VERAQD | `--veraqd` / `A2_VERAQD=1`: the board with the qd bitstream (1 bpp screen, cursor, desktop, the QuickDraw engine in `$0D-$1D`, no audio), the engine shared with atari800 and VICE (`veraqd.c`, `veraqd_fw.h`, running the bitstream's firmware); `examples/test_qd`; window `VERAQD [A2]`; every `A2_VERA_X` / `--vera-X` also `A2_VERAQD_X` / `--veraqd-X`; `--vera-fw` | - |
 | AppleMouse II | `--mouse SLOT` / `A2_MOUSE=SLOT`: the AppleMouse II card (`mousecard.c`). With the Apple EPROM 342-0270 (`--mouse-rom FILE` / `A2_MOUSE_ROM`, or a 342-0270 file in `rom/`; not included) the card is the real one: the 6502 firmware runs from the banked slot ROM, a 6821 PIA at `$C0n0-$C0n3` (port A, control A, port B, control B; direct PIA access works) with the ROM bank bits and handshake on port B, and a 68705 command model (SETMOUSE, READMOUSE, SERVEMOUSE, CLEARMOUSE, POSMOUSE, CLAMPMOUSE, HOMEMOUSE, INITMOUSE, TIMEMOUSE, RDMEMMOUSE). Without the EPROM a built-in 256-byte stub keeps the old behaviour (documented firmware entries and identification bytes, commands run in the emulator). The host mouse over the Apple window sets the position within the clamp window; a click in the VERA/VEBRA window captures the pointer (relative motion, 1 count per host pixel), **Alt+M** gives it back. Never in the VERA's slot (nor the Disk II's, the RAM card's, the SNES MAX's, the hard disk's or the IIe's slot 3): the emulator stops and says which slot is free. a2run: `--mouse SLOT`, `--mouse-rom FILE` and the input events `mdx N`, `mdy N`, `mb 0|1`; `A2_MOUSELOG=1` traces the card; `examples/test_mouse` (`make test`, 38 checks with the EPROM, 37 with the stub); works with OpenGEOS (its Apple II driver) and Apple II DeskTop | |
 | RBL-A2 | `A2_VERA_CARD=rbl` / `--vera-card rbl`: VERA Module RBL-A2, the VERA + a Slinky RAM disk with a ProDOS slot ROM in one slot; `vera_detect()` maps its VERA in | a749511 |
 | VERA slot | Configurable slot (`A2_VERA_SLOT`, `--vera-slot`); runtime slot detection for programs, robust against the hard disk and the floating bus | cd7ba20, 2c17344, f96c473, 2517f88, 40c0870 |

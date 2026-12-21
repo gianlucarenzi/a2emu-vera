@@ -37,8 +37,8 @@ CPU itself; the Apple EPROM is not distributed; a2emu SDL mouse path was not exe
 ## 2026-12-20 -- VERAQD (the VERA board with the QuickDraw engine bitstream)
 
 What: `a2emu --veraqd` / `A2_VERAQD=1` (`a2run --veraqd`) makes the VERA of the card the
-VERAQD, as `-veraqd` does in atari800 and VICE: the board with the qd-0.1 bitstream
-(VERA_ATARI_PBI, `fpga-vera/qd-0.1`), a 640x480 1 bpp screen with a cursor and a QuickDraw
+VERAQD, as `-veraqd` does in atari800 and VICE: the board with the qd bitstream
+(VERA_ATARI_PBI, `fpga-vera/qd`), a 640x480 1 bpp screen with a cursor and a QuickDraw
 engine.  Every option and variable of the VERA has the same name for it too.
 
 Why: the OpenGEOS port for the Atari draws through that engine, and the other two emulators
@@ -55,7 +55,7 @@ How (`veracore.c`, `veraqd.c/.h`, `veraqd_fw.h`, `a2core.c`, `a2run.c`, `reinett
   (`veraqd_run_beam`, as the VEBRA's blitter), and `vc_tick` runs it to the end of the step,
   so BUSY, the answers, ISR bit 3 and the IRQ line are the engine's.
 - The registers as in `pbi_verax16.c` of atari800: DC_VIDEO is the output mode only (the
-  engine's `OUT VCTL` writes it); DCSEL 63 `'V',0,1,1`, 62 `'QDRW'`, 61 interface 1 /
+  engine's `OUT VCTL` writes it); DCSEL 63 `'V',0,2,0`, 62 `'QDRW'`, 61 interface 1 /
   capabilities `$FF`; ISR / IEN bit 3 with the read mask `$0B`; `$0D-$1D` are the engine
   (`$1A` reads 0); FX reduced to FX_CTRL; no PSG / PCM.  `MONO_BOARD` (the VEBRA or the
   VERAQD) replaces the VEBRA test where the two boards agree (no audio, no composite, no

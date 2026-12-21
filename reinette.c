@@ -226,7 +226,7 @@ static int parse_options(int argc, char *argv[]) {
 		{ "--wav",           "A2_WAV",           1, "record the card's stereo audio" },
 		{ "--ym",            "A2_YM",            2, "the YM2151 at /DEVICE SELECT $C0n0/$C0n1 (default on; off on the RBL-A2, the VEBRA and the VERAQD)" },
 		{ "--vebra",         "A2_VEBRA",         0, "the VEBRA board: VERA with the blit-0.1 bitstream (1 bpp screen, blitter, no audio)" },
-		{ "--veraqd",        "A2_VERAQD",        0, "the VERAQD board: VERA with the qd-0.1 bitstream (1 bpp screen, cursor, QuickDraw engine, no audio)" },
+		{ "--veraqd",        "A2_VERAQD",        0, "the VERAQD board: VERA with the qd bitstream (1 bpp screen, cursor, QuickDraw engine, no audio)" },
 		{ "--vera-fw",       "A2_VERA_FW",       1, "firmware of the QuickDraw engine of the VERAQD: the hex file of tools/qdasm.py (the one of the bitstream is built in)" },
 		{ "--vera-slot",     "A2_VERA_SLOT",     1, "VERA card slot 1-7 (default 4)" },
 		{ "--vera-irq",      "A2_VERA_IRQ",      2, "VERA IRQ -> /IRQ (default on)" },

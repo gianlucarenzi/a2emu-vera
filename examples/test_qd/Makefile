@@ -1,4 +1,4 @@
-# test_qd.dsk: the VERAQD (qd-0.1 bitstream, the QuickDraw engine) test, the Apple II counterpart of the C64 program of
+# test_qd.dsk: the VERAQD (qd bitstream, the QuickDraw engine) test, the Apple II counterpart of the C64 program of
 # VICE's check (OpenGEOS tests/vice_veraqd_prg.c).
 #   make            -> test_qd.dsk
 #   make test       -> run headless in a2run --veraqd, VERAQD screenshot in test_qd.png;

@@ -161,7 +161,7 @@ void vera_bus_init(void)
       } }
     /* the VERA's variables are A2_VERA_<X>, each also as A2_VEBRA_<X> and A2_VERAQD_<X> (veracore.h vc_getenv):
        the board is the VEBRA, with the blit-0.1 bitstream, when A2_VEBRA is on, and the VERAQD, with the
-       qd-0.1 bitstream, when A2_VERAQD is on (the VERAQD if both) */
+       qd bitstream, when A2_VERAQD is on (the VERAQD if both) */
     { const char *e = vc_getenv("IRQ", NULL); g_vera_irq = e ? atoi(e) : 1;
       e = vc_getenv("SLOT", NULL); if (e && atoi(e) >= 1 && atoi(e) <= 7) g_vera_base = 0xC000 + atoi(e) * 0x100;
       e = vc_getenv("CARD", NULL); if (e && *e && !vera_card_set(e))

@@ -43,7 +43,7 @@ void puce6502GetState(Puce6502State*);
  * entry every third clock, and a blitter in the window $1B-$1D (vebra_blit.c). */
 static bool vebra_mode;
 
-/* VERAQD: the same board with the qd-0.1 bitstream (fpga-vera/qd-0.1 of VERA_ATARI_PBI): a 640 x 480
+/* VERAQD: the same board with the qd bitstream (fpga-vera/qd of VERA_ATARI_PBI): a 640 x 480
  * 1 bpp display with a 16 x 16 cursor and a QuickDraw engine, a small processor that runs QuickDraw from
  * the commands written to the register $0D (veraqd.c runs the firmware of the bitstream); no layers,
  * sprites, palette, audio or FX but FX_CTRL (vc_set_veraqd).  Exclusive with the VEBRA.  What the two
@@ -1417,7 +1417,7 @@ vebra_write_reg(uint8_t reg, uint8_t value)
 }
 
 /* ================================================================
- * VERAQD: the qd-0.1 bitstream (veraqd.c)
+ * VERAQD: the qd bitstream (veraqd.c)
  *
  * The engine and its blitter work on the whole VRAM (video_ram[]): there is no palette RAM or
  * sprite RAM, so nothing is shadowed.  The time is the 25 MHz clock the SPI runs on
@@ -1427,9 +1427,9 @@ vebra_write_reg(uint8_t reg, uint8_t value)
  * colours, a cursor of 16 x 16 over it; it is made here, line by line, not by the layer renderer.
  * ================================================================ */
 
-#define VERAQD_VERSION_MAJOR 0u         /* DCSEL 63: 'V', 0, 1, 1 */
-#define VERAQD_VERSION_MINOR 1u
-#define VERAQD_VERSION_BUILD 1u
+#define VERAQD_VERSION_MAJOR 0u         /* DCSEL 63: 'V', 0, 2, 0 */
+#define VERAQD_VERSION_MINOR 2u
+#define VERAQD_VERSION_BUILD 0u
 #define VERAQD_IFACE         1u         /* DCSEL 61: interface, capabilities */
 #define VERAQD_CAPS          0xFFu
 

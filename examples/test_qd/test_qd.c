@@ -1,10 +1,10 @@
-/* test_qd.c - VERAQD (VERA qd-0.1 bitstream) test: the QuickDraw engine, the power-on desktop, the
+/* test_qd.c - VERAQD (VERA qd bitstream) test: the QuickDraw engine, the power-on desktop, the
  * discovery frames, the command stream, the pictures, the interrupt, the cursor and the colours, seen
  * from the Apple II.  The Apple II counterpart of the C64 program of VICE's check (OpenGEOS
  * tests/vice_veraqd_prg.c) and of the first sections of VERA_ATARI_PBI's vera-tests/test_qd.c.
  *
  * Booted by sdk/boot.s, no DOS: finds the VERAQD in any slot (vera_detect_qd); output goes to the
- * Apple screen.  Run it with `a2emu --veraqd` / `a2run --veraqd`, or on a board with the qd-0.1
+ * Apple screen.  Run it with `a2emu --veraqd` / `a2run --veraqd`, or on a board with the qd
  * bitstream.  It needs the card right after the power-on (it checks the desktop the engine paints), so
  * start it from a cold start.
  *
@@ -349,7 +349,7 @@ int main(void)
 
     clrscr();
     if (!vera_detect_qd(&id)) {
-        printf("ERROR: no VERAQD (qd-0.1) card found." NL);
+        printf("ERROR: no VERAQD (qd) card found." NL);
         printf("Cold start with: --veraqd" NL);
         return 1;
     }

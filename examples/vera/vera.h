@@ -143,11 +143,11 @@ void vera_dc_frame(unsigned char dcsel, unsigned char *out);
  * Fills *id when found. */
 unsigned char vera_detect_blit(vera_ident_t *id);
 
-/* The same for the VERAQD (Versatile ... the qd-0.1 bitstream: a QuickDraw engine, a processor that runs
+/* The same for the VERAQD (Versatile ... the qd bitstream: a QuickDraw engine, a processor that runs
  * QuickDraw from the commands written to $0D, a 640 x 480 1 bpp screen with a 16 x 16 cursor, no audio):
- * 'V', 0, 1, 1 in DCSEL 63, 'QDRW' in DCSEL 62, the interface, the capabilities, 0, 0 in DCSEL 61.  The
+ * 'V', 0, 2, 0 in DCSEL 63, 'QDRW' in DCSEL 62, the interface, the capabilities, 0, 0 in DCSEL 61.  The
  * registers: QD_FIFO $0D (write a command byte, read an answer byte), QD_STATUS $0E, QD_FREE $0F,
- * QD_RCOUNT $10, the cursor $15-$19 (Documentation/VERA-QD-0.1-Programmers-Reference.md of VERA_ATARI_PBI). */
+ * QD_RCOUNT $10, the cursor $15-$19 (Documentation/VERA-QD-Programmers-Reference.md of VERA_ATARI_PBI). */
 unsigned char vera_detect_qd(vera_ident_t *id);
 
 /* Wait for the start of the next VERA frame (polls ISR VSYNC, no IRQ needed). */

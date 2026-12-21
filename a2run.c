@@ -28,7 +28,7 @@
  *                           below is also --vebra-X (--vera-slot = --vebra-slot, ...) and every
  *                           variable A2_VERA_X is also A2_VEBRA_X (the same one; if both are set
  *                           the VEBRA one wins; a flag wins over either)
- *     --veraqd              the board with the VERAQD bitstream (qd-0.1): a 640 x 480 1 bpp screen with a
+ *     --veraqd              the board with the VERAQD bitstream (qd): a 640 x 480 1 bpp screen with a
  *                           16 x 16 cursor and a QuickDraw engine (a processor that runs QuickDraw from
  *                           the commands written to $0D), a desktop painted at power-on, no audio, no FX
  *                           but FX_CTRL; env A2_VERAQD=1; --veraqd-X is --vera-X and A2_VERAQD_X is A2_VERA_X
