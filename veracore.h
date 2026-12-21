@@ -67,27 +67,19 @@ typedef struct vc_s {
 /* Initialize VERA to power-on state */
 void vc_init(vc_t *v);
 
-/* VEBRA (Versatile Embedded Blitter Retro Adapter): the same board with the blit-0.1
- * bitstream instead of VERA 48.0.1 (vebra_blit.h).  For the software it is a VERA with a
- * fixed 640 x 480 1 bpp screen, a desktop painted at power-on, a blitter in $1B-$1D (where the
- * VERA has the audio registers), no audio and no FX but FX_CTRL.  vc_set_vebra() chooses the
- * bitstream and powers the chip on again, so call it before the machine runs. */
-void vc_set_vebra(int on);
-int  vc_is_vebra(void);
-
 /* VERAQD: the same board with the qd bitstream (veraqd.h): for the software a VERA with a fixed
  * 640 x 480 1 bpp screen and a 16 x 16 cursor, a desktop painted at power-on and a QuickDraw engine,
  * a small processor that runs QuickDraw from the commands written to $0D (where the VERA has the
  * layer 0 registers), no layers, sprites, palette, audio or FX but FX_CTRL.  vc_set_veraqd() chooses
  * the bitstream and powers the chip on again, so call it before the machine runs.  A board is the VERA,
- * the VEBRA or the VERAQD: the one set last wins. */
+ */
 void vc_set_veraqd(int on);
 int  vc_is_veraqd(void);
-int  vc_is_mono_board(void);            /* the VEBRA or the VERAQD: no audio, no composite */
+int  vc_is_mono_board(void);            /* the VERAQD: no audio, no composite */
 
-/* The environment variables of the VERA: A2_VERA_<name>, also under the name of the VEBRA,
- * A2_VEBRA_<name>, and of the VERAQD, A2_VERAQD_<name> (the same variable, as -vebra-X is -vera-X in
- * atari800 and VICE; the VERAQD one wins when several are set, then the VEBRA one), then the older
+/* The environment variables of the VERA: A2_VERA_<name>, also under the name of the VERAQD,
+ * A2_VERAQD_<name> (the same variable, as --veraqd-X is --vera-X; the VERAQD one wins when both
+ * are set), then the older
  * name `legacy` if given (NULL: none).  NULL if unset. */
 const char *vc_getenv(const char *name, const char *legacy);
 

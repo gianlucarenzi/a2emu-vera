@@ -6,7 +6,6 @@
 # Example: a2emu-vera disk.dsk
 #          A2_MODEL=iiee A2_AUX=64 a2emu-vera disk.dsk
 #          A2_VERA_SLOT=5 a2emu-vera disk.dsk
-#          a2emu-vera --vebra disk.dsk      (the VEBRA board: blit-0.1 bitstream)
 #          a2emu-vera --veraqd disk.dsk     (the VERAQD board: qd bitstream, the QuickDraw engine)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

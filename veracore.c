@@ -27,7 +27,7 @@ void puce6502GetState(Puce6502State*);
 
 #include "veracore.h"
 #include "sdcard.h"
-#include "vebra_blit.h"
+#include "qd_blit.h"
 #include "veraqd.h"
 #include "veraqd_fw.h"
 
@@ -35,21 +35,13 @@ void puce6502GetState(Puce6502State*);
  * Build configuration
  * ================================================================ */
 
-/* VEBRA (Versatile Embedded Blitter Retro Adapter): the same board with the blit-0.1
- * bitstream instead of VERA 48.0.1 (vc_set_vebra).  What differs is switched by this
- * flag, in the places marked VEBRA below: no audio (the PSG and the PCM do not exist, bit 3
- * of ISR / IEN is the blitter's), no FX but FX_CTRL, a VGA output only, a 1 bpp 640 x 480
- * bitmap on layer 0 and a desktop painted at power-on, a sprite finder that looks at an
- * entry every third clock, and a blitter in the window $1B-$1D (vebra_blit.c). */
-static bool vebra_mode;
-
 /* VERAQD: the same board with the qd bitstream (fpga-vera/qd of VERA_ATARI_PBI): a 640 x 480
  * 1 bpp display with a 16 x 16 cursor and a QuickDraw engine, a small processor that runs QuickDraw from
  * the commands written to the register $0D (veraqd.c runs the firmware of the bitstream); no layers,
- * sprites, palette, audio or FX but FX_CTRL (vc_set_veraqd).  Exclusive with the VEBRA.  What the two
- * share (no audio, no composite, the ISR bit 3 is theirs) is switched by MONO_BOARD. */
+ * sprites, palette, audio or FX but FX_CTRL (vc_set_veraqd).  The mono board (no audio, no
+ * composite, ISR bit 3 is the engine's) is switched by MONO_BOARD. */
 static bool veraqd_mode;
-#define MONO_BOARD (vebra_mode || veraqd_mode)
+#define MONO_BOARD (veraqd_mode)
 
 #define VC_VERSION_MAJOR  48            /* VERA 48.0.1, the HDL this core follows */
 #define VC_VERSION_MINOR  0
@@ -306,7 +298,7 @@ static bool pcm_is_fifo_almost_empty(void)
     return pcm_fifo_cnt < 1024;
 }
 
-/* AFLOW, bit 3 of ISR as a live level (the VEBRA has no FIFO: the bit is the blitter's) */
+/* AFLOW, bit 3 of ISR as a live level (the mono board has no FIFO: the bit is the engine's) */
 static bool aflow_level(void)
 {
     return !MONO_BOARD && pcm_is_fifo_almost_empty();
@@ -316,7 +308,7 @@ static bool aflow_level(void)
  * 25 MHz / 512 = 48,828 Hz.  Only audio_clock calls it, as VERA time passes. */
 static void audio_render_samples(int16_t *buf, int num_samples)
 {
-    if (MONO_BOARD) {                   /* VEBRA, VERAQD: no audio; the clock still runs, so a frontend
+    if (MONO_BOARD) {                   /* VERAQD: no audio; the clock still runs, so a frontend
                                            keeps its pacing and the card's YM2151 its place */
         memset(buf, 0, (size_t)num_samples * 2 * sizeof *buf);
         return;
@@ -753,7 +745,7 @@ struct video_palette {
 
 static struct video_palette video_palette;
 
-/* the output mode DC_VIDEO selects (VEBRA: VGA only, any other mode is video off) */
+/* the output mode DC_VIDEO selects (VERAQD: VGA only, any other mode is video off) */
 static inline uint8_t
 out_mode_of(uint8_t dc_video)
 {
@@ -998,7 +990,7 @@ video_space_write(uint32_t address, uint8_t value)
     video_ram[address & 0x1FFFF] = value;
 
     if (address >= ADDR_PSG_START && address < ADDR_PSG_END) {
-        if (!MONO_BOARD)                /* VEBRA, VERAQD: no PSG, these bytes are plain RAM */
+        if (!MONO_BOARD)                /* VERAQD: no PSG, these bytes are plain RAM */
             psg_writereg(address & 0x3f, value);
     } else if (address >= ADDR_PALETTE_START && address < ADDR_PALETTE_END) {
         palette[address & 0x1ff] = value;
@@ -1025,7 +1017,7 @@ fx_video_space_write(uint32_t address, bool nibble, uint8_t value)
             video_ram[address & 0x1FFFF] = value;
     }
     if (address >= ADDR_PSG_START && address < ADDR_PSG_END) {
-        if (!MONO_BOARD)                /* VEBRA, VERAQD: no PSG, these bytes are plain RAM */
+        if (!MONO_BOARD)                /* VERAQD: no PSG, these bytes are plain RAM */
             psg_writereg(address & 0x3f, value);
     } else if (address >= ADDR_PALETTE_START && address < ADDR_PALETTE_END) {
         palette[address & 0x1ff] = value;
@@ -1237,186 +1229,6 @@ video_get_dc_value(uint8_t reg)
 }
 
 /* ================================================================
- * VEBRA: the blit-0.1 bitstream (vebra_blit.c)
- *
- * The blitter works on the RAM the CPU reads and writes through DATA0/1, video_ram[].
- * Under the palette and the sprite attributes ($1FA00-$1FFFF) that RAM is not what the
- * video shows: palette[] and sprite_data[] are, and only the CPU writes them (video_space_write),
- * so a blit there changes the RAM and neither the colours nor the sprites.  The time is the
- * 25 MHz clock the SPI runs on (vera_clk_now): the engine is brought up to now at every
- * register access, at every line change (a line is built from the RAM as it is then) and at
- * the end of every vc_tick (the IRQ line).
- * ================================================================ */
-
-#define VEBRA_VERSION_MAJOR 0           /* DCSEL 63: 'V', 0, 1, 2 (top.v VERSION_*) */
-#define VEBRA_VERSION_MINOR 1
-#define VEBRA_VERSION_BUILD 2
-#define VEBRA_BLIT_IFACE    1           /* DCSEL 61: interface, capabilities, registers */
-#define VEBRA_BLIT_CAPS     0x7F        /* blitter, pattern, copy, IRQ, desktop, list, line */
-
-static VEBRA_BLT_t vebra_blt;
-static bool vebra_dc_video_written;     /* the CPU has written DC_VIDEO since the power-on */
-
-static void video_midline(void);
-static void line_buffers_complete(void);
-
-/* the RAM of the blitter: the word at waddr, and the byte lanes of a write */
-static uint32_t
-vebra_ram_read32(void *ctx, uint32_t waddr)
-{
-    const uint8_t *p = &video_ram[(waddr << 2) & 0x1FFFC];
-
-    (void)ctx;
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
-static void
-vebra_ram_write(void *ctx, uint32_t waddr, unsigned lanes, uint8_t data)
-{
-    const uint32_t a = (waddr << 2) & 0x1FFFC;
-
-    (void)ctx;
-    if (a < ADDR_PALETTE_START)         /* the picture changes: the lines built so far are of the old RAM */
-        line_buffers_complete();
-    for (unsigned i = 0; i < 4; i++)
-        if (lanes & (1u << i))
-            video_ram[a + i] = data;
-}
-
-/* The desktop is painted: layer 0 and the VGA output on, unless the CPU set DC_VIDEO itself. */
-static void
-vebra_boot_finished(void)
-{
-    if (vebra_dc_video_written)
-        return;
-    line_buffers_complete();
-    reg_composer[0] = (uint8_t)((reg_composer[0] & 0x6C) | 0x10 | 0x01);
-    vc_l0_ever = 1;
-    video_palette.dirty = true;         /* it was the colour of "no signal" */
-}
-
-/* the blitter up to `until` (25 MHz clocks) */
-static void
-vebra_run(uint64_t until)
-{
-    const unsigned ev = VEBRA_BLT_Run(&vebra_blt, until);
-
-    if (ev & VEBRA_BLT_EV_BOOT)
-        vebra_boot_finished();
-    if (ev & VEBRA_BLT_EV_DONE)         /* blit done: ISR / IEN bit 3 */
-        isr |= 0x08;
-}
-
-static void
-vebra_sync(void)
-{
-    vebra_run(vera_clk_now);
-}
-
-/* at a line change inside video_step_internal: vga_scan_pos_x is how many clocks the call has
-   run past it */
-static void
-vebra_run_beam(void)
-{
-    const uint64_t back = (uint64_t)vga_scan_pos_x;
-
-    vebra_run(vera_clk_now > back ? vera_clk_now - back : 0);
-}
-
-/* FPGA power-on: the registers of the blitter, and the desktop starts */
-static void
-vebra_power_on(void)
-{
-    VEBRA_BLT_mem_t mem;
-
-    mem.ctx = NULL;
-    mem.read32 = vebra_ram_read32;
-    mem.write = vebra_ram_write;
-    vebra_dc_video_written = false;
-    VEBRA_BLT_Init(&vebra_blt, &mem, vera_clk_now);
-}
-
-/* Reads of $09-$0C by DCSEL and of the blitter window; false for what is as in the VERA.  The FX
- * registers do not exist: DCSEL 2 has FX_CTRL (three bits), and every DCSEL not listed reads the
- * release 'V', major, minor, build (top.v). */
-static bool
-vebra_read_reg(uint8_t reg, uint8_t *out)
-{
-    if (reg >= 0x09 && reg <= 0x0C) {
-        const int off = reg - 0x09;
-
-        switch (io_dcsel) {
-            case 0x00: case 0x01:
-                *out = reg_composer[(io_dcsel << 2) + off];
-                return true;
-            case 0x02:
-                if (off == 0) {
-                    *out = (uint8_t)((fx_trans_writes << 7) | (fx_16bit_hop << 3) | (fx_4bit_mode << 2));
-                    return true;
-                }
-                break;
-            case 0x3E:                  /* the family: 'B', 'L', 'I', 'T' */
-                *out = (uint8_t)"BLIT"[off];
-                return true;
-            case 0x3D:                  /* the blitter: interface, capabilities, registers, 0 */
-                *out = off == 0 ? VEBRA_BLIT_IFACE : off == 1 ? VEBRA_BLIT_CAPS :
-                       off == 2 ? VEBRA_BLT_NREGS : 0;
-                return true;
-            default:
-                break;
-        }
-        *out = off == 0 ? 'V' : off == 1 ? VEBRA_VERSION_MAJOR : off == 2 ? VEBRA_VERSION_MINOR : VEBRA_VERSION_BUILD;
-        return true;
-    }
-    if (reg >= 0x1B && reg <= 0x1D) {
-        *out = VEBRA_BLT_Read(&vebra_blt, reg);
-        return true;
-    }
-    return false;
-}
-
-/* Writes of $09-$0C by DCSEL and of the blitter window; false for what is as in the VERA */
-static bool
-vebra_write_reg(uint8_t reg, uint8_t value)
-{
-    if (reg >= 0x09 && reg <= 0x0C) {
-        const int off = reg - 0x09;
-
-        video_midline();                /* potential mid-line raster effect */
-        switch (io_dcsel) {
-            case 0x00:
-                if (off == 0) {
-                    reg_composer[0] = value & 0x73;     /* sprites, layers 1 and 0, output mode */
-                    vebra_dc_video_written = true;
-                    if (value & 0x10) vc_l0_ever = 1;
-                    video_palette.dirty = true;
-                } else {
-                    reg_composer[off] = value;
-                }
-                break;
-            case 0x01:
-                reg_composer[4 + off] = value;
-                break;
-            case 0x02:
-                if (off == 0) {         /* FX_CTRL: transparent writes, 16-bit hop, 4-bit mode */
-                    fx_trans_writes = (value >> 7) & 1;
-                    fx_16bit_hop = (value >> 3) & 1;
-                    fx_4bit_mode = (value >> 2) & 1;
-                }
-                break;
-            default:
-                break;                  /* no other register exists */
-        }
-        return true;
-    }
-    if (reg >= 0x1B && reg <= 0x1D) {
-        VEBRA_BLT_Write(&vebra_blt, reg, value);
-        return true;
-    }
-    return false;
-}
-
-/* ================================================================
  * VERAQD: the qd bitstream (veraqd.c)
  *
  * The engine and its blitter work on the whole VRAM (video_ram[]): there is no palette RAM or
@@ -1458,7 +1270,7 @@ veraqd_ram_write(void *ctx, uint32_t waddr, unsigned lanes, uint8_t data)
 }
 
 /* The firmware of the engine: the one built in, or the hex file of tools/qdasm.py (A2_VERAQD_FW /
- * --veraqd-fw: A2_VEBRA_FW and A2_VERA_FW are the same variable) */
+ * --veraqd-fw: A2_VERA_FW is the same variable) */
 static void
 veraqd_load_firmware(void)
 {
@@ -1527,7 +1339,7 @@ veraqd_run_beam(void)
 static void
 veraqd_power_on(void)
 {
-    VEBRA_BLT_mem_t mem;
+    QD_BLT_mem_t mem;
 
     mem.ctx = NULL;
     mem.read32 = veraqd_ram_read32;
@@ -1723,7 +1535,7 @@ video_reset(void)
     }
     refresh_palette();
 
-    /* Fill VRAM with random data (matches real hardware); VEBRA, VERAQD: zero, as in atari800 and VICE */
+    /* Fill VRAM with random data (matches real hardware); VERAQD: zero, as in atari800 and VICE */
     if (MONO_BOARD)
         memset(video_ram, 0, sizeof video_ram);
     else
@@ -1746,12 +1558,6 @@ video_reset(void)
     pcm_reset();
     vera_spi_init();
 
-    if (vebra_mode) {
-        reg_layer[0][0] = 0x04;         /* layer 0: bitmap, 1 bpp (top.v) */
-        reg_layer[0][2] = 0x01;         /* tile base 0, 640 pixels wide */
-        refresh_layer_properties(0);
-        vebra_power_on();               /* the desktop is painted, then layer 0 and the VGA output go on */
-    }
     if (veraqd_mode)
         veraqd_power_on();              /* the engine starts, paints the desktop and turns the VGA output on */
 }
@@ -1786,10 +1592,9 @@ render_sprite_line(const uint16_t y)
      * Everything stops 798 clocks after the line render starts.  Not modelled: VRAM
      * contention with the CPU and the layers (they have priority in vram_if.v); a
      * fetch is taken as granted at once, so this is the most the hardware can draw.
-     * VEBRA: sprite_renderer.v looks at an entry every third clock (the attribute RAM
-     * goes through registers: three phases), and a sprite starts on the finder's phase. */
+     * The sprite_renderer.v looks at an entry every clock. */
     enum { SPRITE_CLOCKS = 798 };
-    const unsigned step = vebra_mode ? 3u : 1u;
+    const unsigned step = 1u;
     unsigned tf = 0;                    /* finder clock */
     unsigned rfree = 0;                 /* first clock the renderer is free */
 
@@ -2358,14 +2163,13 @@ ntsc_field_line(uint16_t *y)
     return true;
 }
 
-static void vebra_run_beam(void);
 static void veraqd_run_beam(void);
 
 static bool
 video_step_internal(float steps)
 {
     uint16_t y = 0;
-    bool ntsc_mode = !MONO_BOARD && (reg_composer[0] & 2);      /* VEBRA, VERAQD: no composite */
+    bool ntsc_mode = !MONO_BOARD && (reg_composer[0] & 2);      /* VERAQD: no composite */
     bool new_frame = false;
 
     vga_scan_pos_x += PIXEL_FREQ * steps / CPU_MHZ;
@@ -2374,8 +2178,6 @@ video_step_internal(float steps)
        ran at one line per call (17,325 instead of 17,145 CPU cycles per frame). */
     while (vga_scan_pos_x > VGA_SCAN_WIDTH) {
         vga_scan_pos_x -= VGA_SCAN_WIDTH;
-        if (vebra_mode)
-            vebra_run_beam();           /* the blitter up to this line change: the new line is built from its RAM */
         if (veraqd_mode)
             veraqd_run_beam();          /* the engine up to this line change: the line is shown from its RAM */
         if (!ntsc_mode && !vc_norender)
@@ -2384,7 +2186,7 @@ video_step_internal(float steps)
         if (vga_scan_pos_y == SCAN_HEIGHT) {
             vga_scan_pos_y = 0;
             if (!ntsc_mode) {
-                /* the composite timing keeps running, the field bit follows it (VEBRA: no field) */
+                /* the composite timing keeps running, the field bit follows it (VERAQD: no field) */
                 if (!MONO_BOARD)
                     reg_composer[0] = (reg_composer[0] & 0x7f) | (ntsc_field ? 0x80 : 0);
                 new_frame = true;
@@ -2472,11 +2274,6 @@ video_read_reg(uint8_t reg)
         scanline = vga_scan_pos_y >= 512 ? 511 : (vga_scan_pos_y + 1) & 0x1FF;
     }
 
-    if (vebra_mode) {
-        uint8_t v;
-        if (vebra_read_reg(reg & 0x1F, &v))
-            return v;
-    }
     if (veraqd_mode) {
         uint8_t v;
         if (veraqd_read_reg(reg & 0x1F, &v))
@@ -2620,8 +2417,6 @@ video_write_reg(uint8_t reg, uint8_t value)
     /* ADDR (0-2) and the IRQ registers (6-8) change nothing a line shows */
     if ((reg & 0x1F) > 2 && ((reg & 0x1F) < 6 || (reg & 0x1F) > 8))
         line_buffers_complete();
-    if (vebra_mode && vebra_write_reg(reg & 0x1F, value))
-        return;
     if (veraqd_mode && veraqd_write_reg(reg & 0x1F, value))
         return;
     switch (reg & 0x1F) {
@@ -2765,9 +2560,9 @@ video_write_reg(uint8_t reg, uint8_t value)
             break;
         case 0x07:
             /* top.v: a write clears only SPRCOL/LINE/VSYNC (bits 2:0); bits 7:4 are the
-               last frame's collision mask until the next VSYNC, bit 3 is the FIFO level (VEBRA: the
-               blitter's done flag, which a write of 1 clears too) */
-            isr &= ~(value & (MONO_BOARD ? 0x0F : 0x07)); vc_isr_acks++;     /* VEBRA, VERAQD: bit 3 is the blitter's / the engine's, and clears */
+               last frame's collision mask until the next VSYNC, bit 3 is the FIFO level (VERAQD: the
+               engine's done flag, which a write of 1 clears too) */
+            isr &= ~(value & (MONO_BOARD ? 0x0F : 0x07)); vc_isr_acks++;     /* VERAQD: bit 3 is the engine's, and clears */
             break;
         case 0x08:
             irq_line = (irq_line & 0x100) | value;
@@ -2914,8 +2709,8 @@ video_write_reg(uint8_t reg, uint8_t value)
  * Public API — interface expected by agfa9000.c
  * ================================================================ */
 
-/* the chip at power-on: VERA 48.0.1 with VGA output and layer 0 on; the VEBRA as the bitstream
-   leaves it (video off until its desktop is painted) */
+/* the chip at power-on: VERA 48.0.1 with VGA output and layer 0 on; the VERAQD as the
+   bitstream leaves it (video off until the firmware paints the desktop) */
 static void vc_power_on(void)
 {
     video_reset();
@@ -2932,31 +2727,12 @@ void vc_init(vc_t *v)
     /* init banner removed */
 }
 
-/* the bitstream of the board: powers the chip on again when it changes */
-void vc_set_vebra(int on)
-{
-    on = !!on;
-    if (on == (int)vebra_mode && !(on && veraqd_mode))
-        return;
-    vebra_mode = on;
-    if (on)
-        veraqd_mode = false;            /* two bitstreams of the same board: one at a time */
-    vc_power_on();
-}
-
-int vc_is_vebra(void)
-{
-    return vebra_mode;
-}
-
 void vc_set_veraqd(int on)
 {
     on = !!on;
-    if (on == (int)veraqd_mode && !(on && vebra_mode))
+    if (on == (int)veraqd_mode)
         return;
     veraqd_mode = on;
-    if (on)
-        vebra_mode = false;
     vc_power_on();
 }
 
@@ -2965,21 +2741,19 @@ int vc_is_veraqd(void)
     return veraqd_mode;
 }
 
-/* the VEBRA or the VERAQD: the boards without audio */
+/* the VERAQD: the board without audio */
 int vc_is_mono_board(void)
 {
     return MONO_BOARD;
 }
 
-/* A2_VERA_<name> / A2_VEBRA_<name> / the older name: see veracore.h */
+/* A2_VERAQD_<name> / A2_VERA_<name> / the older name: see veracore.h */
 const char *vc_getenv(const char *name, const char *legacy)
 {
     char var[64];
     const char *e;
 
     if (snprintf(var, sizeof var, "A2_VERAQD_%s", name) < (int)sizeof var && (e = getenv(var)) != NULL)
-        return e;
-    if (snprintf(var, sizeof var, "A2_VEBRA_%s", name) < (int)sizeof var && (e = getenv(var)) != NULL)
         return e;
     if (snprintf(var, sizeof var, "A2_VERA_%s", name) < (int)sizeof var && (e = getenv(var)) != NULL)
         return e;
@@ -2989,8 +2763,6 @@ const char *vc_getenv(const char *name, const char *legacy)
 uint8_t vc_read(vc_t *v, int reg)
 {
     (void)v;
-    if (vebra_mode)
-        vebra_sync();                   /* BUSY, ISR bit 3 and the RAM as of now */
     if (veraqd_mode)
         veraqd_sync();                  /* the engine up to now: BUSY, the answers, ISR bit 3, the RAM */
     return video_read_reg(reg & 0x1F);
@@ -2999,8 +2771,6 @@ uint8_t vc_read(vc_t *v, int reg)
 void vc_write(vc_t *v, int reg, uint8_t val)
 {
     (void)v;
-    if (vebra_mode)
-        vebra_sync();                   /* the blitter up to now, with the old registers */
     if (veraqd_mode)
         veraqd_sync();                  /* the engine up to now, with the old registers */
     /* A2_VERA_REGWATCH=<hex reg> (REGWATCH): log every write to one VERA register with the PC of the writing... */
@@ -3073,8 +2843,6 @@ int vc_tick(vc_t *v, int cycles)
         audio_clock(whole);
     }
     bool new_frame = video_step_internal(vcyc);
-    if (vebra_mode)
-        vebra_sync();                   /* the blitter to the end of the step: its IRQ is on the line now */
     if (veraqd_mode)
         veraqd_sync();                  /* the engine to the end of the step: its IRQ is on the line now */
 

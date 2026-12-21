@@ -49,30 +49,30 @@ How (`veracore.c`, `veraqd.c/.h`, `veraqd_fw.h`, `a2core.c`, `a2run.c`, `reinett
 
 - `veraqd.c/.h` and `veraqd_fw.h` are the atari800 files (and VICE's), only the license header
   is new: the C model of the engine, running the firmware of the bitstream clock by clock on
-  the blitter of `vebra_blit.c`.  It works on the whole `video_ram[]` (no palette or sprite
+  the blitter of `qd_blit.c`.  It works on the whole `video_ram[]` (no palette or sprite
   RAM is shadowed), and its clock is `vera_clk_now`, the 25 MHz one the SPI already runs on:
   the engine is brought up to now before every register access and at every line change
-  (`veraqd_run_beam`, as the VEBRA's blitter), and `vc_tick` runs it to the end of the step,
+  (`veraqd_run_beam`, as the 's blitter), and `vc_tick` runs it to the end of the step,
   so BUSY, the answers, ISR bit 3 and the IRQ line are the engine's.
 - The registers as in `pbi_verax16.c` of atari800: DC_VIDEO is the output mode only (the
   engine's `OUT VCTL` writes it); DCSEL 63 `'V',0,2,0`, 62 `'QDRW'`, 61 interface 1 /
   capabilities `$FF`; ISR / IEN bit 3 with the read mask `$0B`; `$0D-$1D` are the engine
-  (`$1A` reads 0); FX reduced to FX_CTRL; no PSG / PCM.  `MONO_BOARD` (the VEBRA or the
-  VERAQD) replaces the VEBRA test where the two boards agree (no audio, no composite, no
+  (`$1A` reads 0); FX reduced to FX_CTRL; no PSG / PCM.  `MONO_BOARD` (the
+  VERAQD) replaces the test where the two boards agree (no audio, no composite, no
   field bit, VRAM zero at power-on, ISR bit 3 clears); the sprite step and the layer 0 setup
-  stay the VEBRA's.
+  stay the 's.
 - The picture is `mono_video.v`: the bitmap from word `fb_base` (taken at the start of the
   frame), two colours of 12-bit RGB, a 16x16 cursor over it with its image and mask taken at
   every line.  It is made line by line when a line is over (`veraqd_render_line`, from
   `render_line`), not by the layer renderer, so the `fast` and `exact` renderers give the
   same picture (checked: identical PNGs).  Video off (any mode but VGA) is the blue screen.
-- The board is exclusive: `vc_set_veraqd(1)` clears the VEBRA and vice versa; the last one
-  wins.  `vc_getenv` reads `A2_VERAQD_<X>` first, then `A2_VEBRA_<X>`, then `A2_VERA_<X>`;
+- The board is exclusive: `vc_set_veraqd(1)` clears the and vice versa; the last one
+  wins.  `vc_getenv` reads `A2_VERAQD_<X>` first, then `A2__<X>`, then `A2_VERA_<X>`;
   an option unsets the aliases, so it wins.  The firmware can be changed with
   `--vera-fw FILE` / `A2_VERA_FW` (the hex file of `tools/qdasm.py`; a file that cannot be
   read gives a message and the built-in one is used).
 - Window `VERAQD [A2]`; `scripts/a2emu-vera-windows` matches it with the other two titles;
-  no audio stream is opened (as with the VEBRA).
+  no audio stream is opened (as with the ).
 - `examples/vera`: `vera_detect_qd()`, `VERA_FAMILY_QD`, and `vera_identify()` knows `'QDRW'`.
 - `examples/test_qd`: the Apple II counterpart of the C64 program of the VICE check (OpenGEOS
   `tests/vice_veraqd_prg.c`): discovery, the desktop, the engine commands read back through the
@@ -83,7 +83,7 @@ How (`veracore.c`, `veraqd.c/.h`, `veraqd_fw.h`, `a2core.c`, `a2run.c`, `reinett
 Checked: `examples/test_qd` `make test`: 34 checks and 10 on the picture, on `iie` and `iiee`
 (the same picture with the `fast` and the `exact` renderer; `--veraqd-slot 5`,
 `A2_VERAQD=1 A2_VERAQD_SLOT=5` and `--vera-fw` with the bitstream's hex file all give 34);
-`examples/test_blit` (VEBRA) 86 of 86 and its picture byte by byte the one of the previous
+`examples/test_blit` () 86 of 86 and its picture byte by byte the one of the previous
 a2run; eight examples of the plain VERA (`test_font`, `test_fx`, `test_irq`, `test_matrix`,
 `test_maze`, `test_scrolling`, `vera_demo`, `memtest`): screenshot and text identical to the
 previous a2run; the SDL window of a2emu opens as `VERAQD [A2]` (640x480).  The engine against
@@ -109,91 +109,21 @@ mode are in the screen holes as the firmware leaves them.  A program that talks 
 
 How: `mousecard.c/.h` (card), `a2core.c` (slot ROM at `$Cn00`, the registers in `softSwitches`, the /IRQ line in
 `cpu_vera_step`, reset, `mouse_slot_check`), `reinette.c` (SDL: over the Apple window the host pointer sets an absolute
-position inside the clamp window; the first click in the VERA/VEBRA window captures the pointer and the motion is
+position inside the clamp window; the first click in the VERA window captures the pointer and the motion is
 relative, one count per host pixel; Alt+M or losing the focus gives it back), `a2run_input.c` (events `mdx N`,
 `mdy N`, `mb 0|1`).  The card never shares a slot: `--mouse 4` with the VERA in 4 stops with "that slot is taken by the
-VERA card (the VEBRA) ... slot 2 is free", and the same for the Disk II, the hard disk, `--xmem`, `--snesmax`, the debug
+VERA card  ... slot 2 is free", and the same for the Disk II, the hard disk, `--xmem`, `--snesmax`, the debug
 card and slot 3 of the IIe.  A2_MOUSE is read in `vera_bus_init`, not in a constructor: a2emu's options set the variables
 in `main`.  Events that arrive while the software has the mouse off are dropped, as a real card does.
 
 Checked: `examples/test_mouse` (cc65 program, `make test`, 37 checks: the identification bytes, INITMOUSE, SETMOUSE
 (and a wrong mode), READMOUSE, POSMOUSE, CLAMPMOUSE, HOMEMOUSE, CLEARMOUSE, the moved and button bits, saturation at the
 clamps, SERVEMOUSE, the three interrupts, off and on); two broken cards (a wrong mode accepted, the "was down" bit never
-kept) are caught.  OpenGEOS (Apple II kernel, `--mouse 2`, plain VERA and VEBRA): INITMOUSE, SETMOUSE, POSMOUSE, then
+kept) are caught.  OpenGEOS (Apple II kernel, `--mouse 2`, plain VERA and ): INITMOUSE, SETMOUSE, POSMOUSE, then
 READMOUSE every frame; +120,+60 counts of script moved its pointer to 600,380 (its own acceleration), the button reached
 the desktop.  The SDL path on a private Xvfb with xdotool: the click captures (title changes), 12 steps of 8,4 gave
 exactly 8,4 counts each, Alt+M releases, the Apple window gave the absolute positions, the buttons reached the card.
 Left out: the card's interrupt modes are checked with the VBL of the emulator's own 60 Hz clock, not a real card's.
-
-## 2026-12-18 -- VEBRA (the VERA board with the blitter bitstream) and uniform variables
-
-What: `a2emu --vebra` / `A2_VEBRA=1` (`a2run --vebra`) makes the VERA of the card the
-VEBRA, as `-vebra` does in atari800 and VICE: the board with the blit-0.1 bitstream
-(VERA_ATARI_PBI, `fpga-vera/blit-0.1`).  And every option and variable of the VERA
-has the same name for the VEBRA.
-
-Why: the VEBRA is a VERA with a fixed 640x480 1 bpp screen and a blitter where the
-audio registers are; the software for it (the Atari `test_blit`) has to run on the
-Apple II side too, and the three emulators should be told about it the same way.
-
-How (`veracore.c`, `vebra_blit.c/.h`, `a2core.c`, `a2run.c`, `reinette.c`):
-
-- One device, two personalities (as in the other emulators), not a second card:
-  `vc_set_vebra()` before `vc_init()`; `--vera-card` and the slot are independent of it.
-- `vebra_blit.c/.h` are the atari800 / VICE files, only the license header is new:
-  a clocked state machine for `blitter.v` and `boot_desktop.v`.  Its 25 MHz clock
-  comes from the VERA's 16 MHz steps through the carry `vc_tick` already keeps, and
-  it runs before every register access (`vc_read` / `vc_write`) and at each scan line,
-  so a program that polls BUSY sees the HDL's clocks (the desktop at 2288 us).
-- The registers as in `pbi_verax16.c`: DC_VIDEO writes masked with `$73` and video off
-  until the desktop is painted (then `$11`); DCSEL 63 `'V',0,1,2`, 62 `'BLIT'`, 61
-  interface 1 / capabilities `$7F` / 23 registers; ISR / IEN bit 3 (blit done); FX
-  reduced to FX_CTRL; no PSG / PCM (and no PCM underflow in the IRQ); NTSC and the
-  field bit off; sprite finder one entry in three clocks; VRAM zero at power-on;
-  `CTRL` bit 7 is the full power-on, desktop included.  `veracore.c` already kept the
-  RAM view and the palette / sprite view apart, which is the VEBRA's shadow RAM.
-- Video off is the blue screen as in atari800; a mode other than VGA counts as off.
-- YM2151: off by default with the VEBRA (the board has no audio); `--ym on` /
-  `A2_YM=1` still adds it, and the window opens no audio stream without it.
-- Window `VEBRA [A2]`; `scripts/a2emu-vera-windows` matches `VERA [` or `VEBRA [`
-  (alternatives separated by `|` also in `--vera`).
-- Variables: `A2_VERA_X` is also `A2_VEBRA_X` (`vc_getenv()`: the VEBRA name, then the
-  VERA one, then the older name), `--vebra-X` is `--vera-X`; an option sets the
-  VERA name and clears the alias, so it wins over the environment.  `A2_SDCARD`
-  became `A2_VERA_SDCARD` and `REGWATCH` / `VRAMLOG*` became `A2_VERA_REGWATCH` /
-  `A2_VERA_VRAMLOG*`; the old names are still read after the new ones.  An unknown
-  option now reports the argument as typed.
-- `examples/vera`: `vera_detect_blit()` / `vera_identify()` (`vera_detect()` is
-  unchanged and, as on the Atari, does not take a VEBRA: it asks for major >= 47).
-  `examples/test_blit` is the Apple II port of the Atari test: 86 checks, the desktop
-  scene and the bouncing window.  The data of the blitter are written with an
-  absolute store: an NMOS 6502 dummy read of `$1C` would step the blitter's index.
-
-Checked:
-
-- Engine against the C model of the bitstream (`blit_model.c`, the atari800
-  `test/vebra/run.sh` harness on this copy of the file): 8 seeds x 2000 blits and
-  lists equal, desktop in 57220 clocks.
-- `examples/test_blit` (`make test`): 86 / 86 on the ][+, //e and enhanced //e, in
-  slots 1-5 and 7, with the A2VERA, and with `--vera-card rbl` in slots 2 and 4.  It needs `--vebra`
-  to pass (without it, no card is found).
-- The VERA is unchanged: the VRAM, the screenshot and the audio of the seven VERA
-  examples (`test_font`, `vera_demo`, `test_fx`, `test_matrix`, `test_irq`,
-  `test_scrolling`, `test_maze`) are byte for byte those of the commit before.
-- SD card with `A2_SDCARD`, `A2_VERA_SDCARD`, `A2_VEBRA_SDCARD`, `--sdcard`,
-  `--vera-sdcard`, `--vebra-sdcard`; slot with `A2_VERA_SLOT`, `A2_VEBRA_SLOT` (wins),
-  `--vebra-slot` (an option wins over both) in a2run and, by screenshot, in a2emu;
-  YM2151 on / off in each combination (counted writes of a small 6502 program).
-- a2emu with `--vebra` under X: the windows `Reinette` top left and `VEBRA [A2]` bottom
-  right, not overlapping; screenshot of the desktop and the test result.
-- A bug of the first port of the test, not of the emulator: "XOR screen takes ~290
-  raster lines" counted the low 8 bits of SCANLINE, which is wrong when the frame
-  wraps inside the blit (and the reading near the frame end is 511, 0, 511, 1), and
-  where it wraps depends on the slot.  It counts small forward steps now.
-
-Left out: the VEBRA's own RAM contention (the engine has none, as in atari800), the
-Windows build was not run (the new file is in the list of sources), HDMI / NTSC
-outputs (the bitstream has VGA only).
 
 ## 2026-11-12 -- VERA Module RBL-A2: VERA + Slinky RAM disk in one slot
 
