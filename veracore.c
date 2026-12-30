@@ -934,6 +934,7 @@ struct video_sprite_properties {
 };
 
 static struct video_sprite_properties sprite_properties[128];
+static int max_active_sprite = -1;
 
 static void
 refresh_sprite_properties(const uint16_t sprite)
@@ -961,6 +962,19 @@ refresh_sprite_properties(const uint16_t sprite)
     props->color_mode     = (sprite_data[sprite][1] >> 7) & 1;
     props->sprite_address = sprite_data[sprite][0] << 5 | (sprite_data[sprite][1] & 0xf) << 13;
     props->palette_offset = (sprite_data[sprite][7] & 0x0f) << 4;
+
+    /* Track the highest sprite slot with zdepth != 0 so the scanline scan can
+       stop there (Apple2TS/AppleWin).  Inactive high slots must not spend the
+       limited clock budget, or late overlays after the gem rows (FreeGemas
+       slots 64/66/67) get truncated. */
+    if (props->sprite_zdepth > 0) {
+        if ((int)sprite > max_active_sprite) max_active_sprite = (int)sprite;
+    } else if ((int)sprite == max_active_sprite) {
+        int next = -1;
+        for (int s = (int)sprite - 1; s >= 0; --s)
+            if (sprite_properties[s].sprite_zdepth > 0) { next = s; break; }
+        max_active_sprite = next;
+    }
 }
 
 /* ================================================================
@@ -1527,6 +1541,8 @@ video_reset(void)
     fx_affine_clip = false;
 
     memset(sprite_data, 0, sizeof(sprite_data));
+    memset(sprite_properties, 0, sizeof(sprite_properties));
+    max_active_sprite = -1;
 
     /* Copy palette */
     for (int i = 0; i < 256; i++) {
@@ -1584,70 +1600,59 @@ expand_4bpp_data(uint8_t *dst, const uint8_t *src, int dst_size)
 static void
 render_sprite_line(const uint16_t y)
 {
-    /* sprite_renderer.v, timed per clock but event driven.  The finder takes one
-     * clock per attribute entry; a sprite on this line waits until the renderer is
-     * idle (render_busy = start_render_r || state != IDLE), then takes 1 clock
-     * (SF_START_RENDER).  The renderer takes 1 clock in IDLE, then per 32-bit word 2
-     * clocks of WAIT_FETCH and 1 clock per pixel (RENDER), pixels past x=640 included.
-     * Everything stops 798 clocks after the line render starts.  Not modelled: VRAM
-     * contention with the CPU and the layers (they have priority in vram_if.v); a
-     * fetch is taken as granted at once, so this is the most the hardware can draw.
-     * The sprite_renderer.v looks at an entry every clock. */
-    enum { SPRITE_CLOCKS = 798 };
-    const unsigned step = 1u;
-    unsigned tf = 0;                    /* finder clock */
-    unsigned rfree = 0;                 /* first clock the renderer is free */
-
+    /* Match Apple2TS's video.ts render_sprite_line (same model as AppleWin):
+     * 800 clocks per scanline: one per attribute lookup, one per 32-bit word
+     * fetch, one per rendered pixel, scanning only up to the highest active
+     * slot.  The previous implementation added an extra START clock per
+     * sprite, charged two clocks per fetch and scanned all 128 slots; the
+     * >100-clock overspend truncated late sprites such as FreeGemas' cursor
+     * and selection frame. */
     memset(sprite_line_col, 0, SCREEN_WIDTH);
     memset(sprite_line_z, 0, SCREEN_WIDTH);
     memset(sprite_line_mask, 0, SCREEN_WIDTH);
+    if (max_active_sprite < 0) return;
 
-    for (int i = 0; i < NUM_SPRITES && tf < SPRITE_CLOCKS; i++, tf += step) {
+    unsigned budget = 800 + 1;
+    for (int i = 0; i <= max_active_sprite; ++i) {
+        if (--budget == 0) break;                   /* one clock per lookup */
         const struct video_sprite_properties *props = &sprite_properties[i];
-
         if (props->sprite_zdepth == 0) continue;
         if (y < props->sprite_y || y >= props->sprite_y + props->sprite_height) continue;
 
-        unsigned ts = tf;                           /* SF_START_RENDER */
-        if (rfree > ts)
-            ts += ((rfree - ts + step - 1) / step) * step;
-        if (ts >= SPRITE_CLOCKS) break;
-        tf = ts;                                    /* the finder resumes after it */
-
         const uint16_t eff_sy = props->vflip ? ((props->sprite_height - 1) - (y - props->sprite_y)) : (y - props->sprite_y);
-        int16_t       eff_sx      = (props->hflip ? (props->sprite_width - 1) : 0);
-        const int16_t eff_sx_incr = props->hflip ? -1 : 1;
+        int eff_sx = props->hflip ? (props->sprite_width - 1) : 0;
+        const int eff_sx_incr = props->hflip ? -1 : 1;
         const uint8_t *bitmap_data = video_ram + props->sprite_address + (eff_sy << (props->sprite_width_log2 - (1 - props->color_mode)));
-        const unsigned ppw = props->color_mode ? 4 : 8;   /* pixels per 32-bit word */
+        const uint16_t width = (props->sprite_width < 64 ? props->sprite_width : 64);
+        const unsigned fetch_mask = ((unsigned)(2 - props->color_mode) << 2) - 1; /* 8bpp: 3, 4bpp: 7 */
 
         uint8_t unpacked_sprite_line[64];
-        const uint16_t width = (props->sprite_width < 64 ? props->sprite_width : 64);
         if (props->color_mode == 0)
             expand_4bpp_data(unpacked_sprite_line, bitmap_data, width);
         else
             memcpy(unpacked_sprite_line, bitmap_data, width);
 
-        unsigned t = ts + 2;                        /* START, then IDLE with start_render_r */
         for (uint16_t sx = 0; sx < props->sprite_width; ++sx) {
-            if (sx % ppw == 0) t += 2;              /* WAIT_FETCH */
-            if (t >= SPRITE_CLOCKS) break;          /* render_time_done */
-            t++;                                    /* RENDER: this pixel */
+            const int line_x = props->sprite_x + sx;
+            if (line_x >= SCREEN_WIDTH) { eff_sx += eff_sx_incr; continue; }
 
-            const uint16_t line_x = props->sprite_x + sx;
+            /* one clock per fetched 32-bit word */
+            if (!(sx & fetch_mask)) { if (--budget == 0) break; }
+            /* one clock per rendered pixel */
+            if (--budget == 0) break;
             uint8_t col_index = unpacked_sprite_line[eff_sx];
             eff_sx += eff_sx_incr;
-            if (line_x >= SCREEN_WIDTH || col_index == 0) continue;
+            if (col_index == 0 || line_x < 0) continue;
 
             sprite_line_collisions |= sprite_line_mask[line_x] & props->sprite_collision_mask;
+            sprite_line_mask[line_x] |= props->sprite_collision_mask;
             if (props->sprite_zdepth > sprite_line_z[line_x]) {     /* render_pixel */
                 if (col_index < 16)
                     col_index += props->palette_offset;
                 sprite_line_col[line_x] = col_index;
                 sprite_line_z[line_x] = props->sprite_zdepth;
-                sprite_line_mask[line_x] |= props->sprite_collision_mask;   /* only when written */
             }
         }
-        rfree = t;                                  /* back in IDLE */
     }
 }
 
